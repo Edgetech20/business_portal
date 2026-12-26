@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { inWords, readBill, seriesOf, totals, type Bill } from "./bills/bill.ts";
+import type { Lists, TradeContact } from "./lists.ts";
+import { billMoney, settle, statement } from "./payments/payment.ts";
+import { report } from "./reports/report.ts";
+import { NO_BUSINESS } from "./settings/business.ts";
+
+const item = (bags: number, rate: number, gst = 18) => ({ productId: 1, name: "PPC", hsn: "2523", gst, bags, rate });
+const contact = (id: number, kind: TradeContact["kind"], opening = 0, gstin = ""): TradeContact => ({ id, kind, type: kind === "customer" ? "Retailer" : "", opening, gstin, name: `C${id}`, contact: "", phone: "9876543210", city: "Burdwan", address: "", active: true });
+const bill = (id: number, contactId: number, date: string, bags: number, more: Partial<Bill> = {}): Bill => ({ id, kind: "sale", contactId, date, due: "", gst: false, igst: false, number: `INV/26-27/00${id}`, vehicle: "", freight: 0, note: "", cancelled: false, items: [item(bags, 100)], ...more });
+const pay = (id: number, contactId: number, amount: number, date = "2026-12-20") => ({ id, date, contactId, amount, mode: "Cash", reference: "" });
+
+test("GST is split in two within the state, whole between states, and left out when off", () => {
+  const at = (gst: boolean, igst: boolean) => totals({ items: [item(3, 333.33), item(1, 100, 5)], freight: 50, gst, igst });
+  // 999.99 + 50 freight at 18%, 100 at 5%
+  assert.deepEqual(at(true, false), { lines: [999.99, 100], taxable: 1149.99, taxes: [{ rate: 18, taxable: 1049.99, tax: 189 }, { rate: 5, taxable: 100, tax: 5 }], tax: 194, roundOff: 0.01, total: 1344 });
+  assert.equal(at(true, true).tax, 194);
+  assert.deepEqual([at(false, false).tax, at(false, false).total, at(false, false).roundOff], [0, 1150, 0.01]);
+});
+
+test("one payment clears the opening balance, then the oldest bills, and the rest is an advance", () => {
+  const who = contact(1, "customer", 500);
+  const bills = [bill(1, 1, "2026-12-10", 20), bill(2, 1, "2026-12-05", 10, { due: "2026-12-15" }), bill(3, 1, "2026-12-01", 99, { cancelled: true })];
+  const at = (amount: number) => billMoney(bills, [who], amount ? [pay(1, 1, amount)] : [], "2026-12-26").map(({ pending, state }) => [pending, state]);
+  assert.deepEqual(at(0), [[2000, "Pending"], [1000, "Overdue"], [0, "Cancelled"]]);
+  assert.deepEqual(at(1700), [[1800, "Part paid"], [0, "Paid"], [0, "Cancelled"]]);
+  assert.deepEqual([settle(who, bills, [pay(1, 1, 300)]).openingLeft, settle(who, bills, [pay(1, 1, 4000)]).advance, settle(who, bills, [pay(1, 1, 4000)]).due], [200, 500, 0]);
+  assert.deepEqual(statement(who, bills, [pay(1, 1, 1700)]).map(({ balance }) => balance), [500, 1500, 3500, 1800]);
+});
+
+test("a bill is checked, and keeps its series", () => {
+  const lists: Lists = { contacts: [contact(1, "customer", 0, "20AAAAA0000A1Z5"), contact(2, "supplier")], products: [{ id: 1, name: "PPC", hsn: "2523", gst: 18, active: true }], bills: [], payments: [], business: { ...NO_BUSINESS, gstin: "19AAAAA0000A1Z5" } };
+  const form = { contactId: "1", date: "2026-12-26", gst: "yes", productId: "1", bags: "1,000", rate: "342.50" };
+  const read = (more: object, current?: Bill) => readBill({ ...form, ...more }, "sale", lists, "2026-12-26", current);
+  const { bill: good, errors } = read({});
+  assert.deepEqual([errors, good.igst, good.items[0].bags, good.items[0].rate], [{}, true, 1000, 342.5]);
+  assert.deepEqual(Object.keys(read({ contactId: "2", date: "2026-12-27", due: "2026-12-01", productId2: "", bags2: "0", rate2: "1.234" }).errors), ["contactId", "date", "due", "productId2", "bags2", "rate2"]);
+  assert.deepEqual(Object.keys(read({ date: "2026-03-31" }, { ...bill(1, 1, "2026-12-01", 1), gst: false }).errors), ["gst", "date"]);
+  assert.deepEqual([seriesOf(true, "2027-03-31"), seriesOf(false, "2027-04-01")], ["GST/26-27", "INV/27-28"]);
+  assert.deepEqual([inWords(0), inWords(125040), inWords(20000019)], ["Zero", "One Lakh Twenty Five Thousand Forty", "Two Crore Nineteen"]);
+});
+
+test("the report leaves out GST and cancelled bills", () => {
+  const lists: Lists = {
+    contacts: [contact(1, "customer"), contact(2, "supplier")],
+    products: [{ id: 1, name: "PPC", hsn: "2523", gst: 18, active: true }],
+    bills: [bill(1, 1, "2026-12-10", 20, { gst: true }), bill(2, 2, "2026-12-05", 15, { kind: "purchase" }), bill(3, 1, "2026-12-11", 50, { cancelled: true })],
+    payments: [pay(1, 1, 360), pay(2, 2, 1600)],
+    business: NO_BUSINESS,
+  };
+  const found = report(lists, "2026-12-01", "2026-12-31");
+  assert.deepEqual(found.totals, { sales: 2000, purchases: 1500, margin: 500, received: 360, paid: 1600, toReceive: 2000, toPay: 0 });
+  assert.deepEqual(found.products, [{ id: 1, name: "PPC", soldBags: 20, sold: 2000, boughtBags: 15, bought: 1500 }]);
+});

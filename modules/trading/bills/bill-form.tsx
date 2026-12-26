@@ -1,0 +1,132 @@
+"use client";
+
+import { useState } from "react";
+import { secondaryClass } from "@/components/ui/button";
+import { FormDialog, SelectField } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
+import { Icon } from "@/components/ui/icon";
+import { rupees } from "@/lib/format";
+import { ending } from "../../transport/bookings/booking";
+import { Group } from "../../transport/bookings/booking-form";
+import { MODES, today } from "../../transport/ledger/ledger";
+import type { Kind } from "../lists";
+import { settle } from "../payments/payment";
+import { useTrading } from "../store";
+import { billRef, MAX_ITEMS, readBill, type Bill } from "./bill";
+import { Invoice } from "./invoice";
+
+type Line = { key: number; productId: string; bags: string; rate: string };
+const LINE_FIELDS = ["productId", "bags", "rate"] as const;
+
+/** Adds a sale or purchase, or edits one, with the bill drawn beside the form as it is typed. */
+export function BillForm({ kind, bill, onSaved, onClose }: { kind: Kind; bill?: Bill; onSaved: (message: string, id: number) => void; onClose: () => void }) {
+  const lists = useTrading();
+  const { contacts, products, bills, payments, business, send } = lists;
+  const sale = kind === "sale";
+  const who = sale ? "customer" : "supplier";
+  const [typed, setTyped] = useState<Record<string, string>>({
+    contactId: String(bill?.contactId ?? ""),
+    date: bill?.date ?? today(),
+    due: bill?.due ?? "",
+    gst: bill?.gst ? "yes" : "no",
+    number: sale ? "" : (bill?.number ?? ""),
+    vehicle: bill?.vehicle ?? "",
+    freight: bill?.freight ? String(bill.freight) : "",
+    note: bill?.note ?? "",
+  });
+  const [items, setItems] = useState<Line[]>(() => bill?.items.map(({ productId, bags, rate }, key) => ({ key, productId: String(productId), bags: String(bags), rate: String(rate) })) ?? [{ key: 0, productId: "", bags: "", rate: "" }]);
+  const set = (name: string, value: string) => setTyped((now) => ({ ...now, [name]: value }));
+
+  const contact = contacts.find(({ id }) => id === Number(typed.contactId));
+  const money = contact && settle(contact, bills, payments);
+  // Read the same way as the server will, so the preview shows what will be saved. Lines still being typed are left out
+  const all = { ...typed, ...Object.fromEntries(items.flatMap((line, i) => LINE_FIELDS.map((name) => [name + ending(i), line[name]]))) };
+  const draft = readBill(all, kind, lists, today(), bill).bill;
+  const preview = { ...draft, freight: draft.freight || 0, cancelled: false, items: draft.items.filter(({ bags, rate }) => bags > 0 && rate > 0) };
+
+  const chosen = new Set(bill?.items.map(({ productId }) => productId));
+  const productOptions = products.filter(({ id, active }) => active || chosen.has(id)).map(({ id, name }): [string, string] => [String(id), name]);
+  const contactOptions = contacts.filter(({ kind: side, active, id }) => side === who && (active || id === bill?.contactId)).map(({ id, name, type }): [string, string] => [String(id), type ? `${name} (${type})` : name]);
+
+  return (
+    <FormDialog
+      title={bill ? `Edit ${sale ? "sale" : "purchase"}, ${billRef(bill)}` : sale ? "New sale" : "New purchase"}
+      submitLabel={bill ? "Save changes" : sale ? "Save invoice" : "Save purchase"}
+      onSubmit={async (values) => {
+        const { id, errors } = await (bill ? send("PUT", `/bills/${bill.id}`, values) : send("POST", sale ? "/sales" : "/purchases", values));
+        if (id) onSaved(bill ? `${billRef(bill)} updated` : sale ? "Invoice saved" : `${billRef({ kind, id, number: "" })} saved`, id);
+        return errors;
+      }}
+      onClose={onClose}
+      aside={
+        <div className="h-full overflow-y-auto bg-band p-4 sm:p-6">
+          <div className="mx-auto max-w-2xl rounded-media bg-canvas p-5 shadow-card sm:p-7"><Invoice bill={preview} contact={contact} business={business} /></div>
+        </div>
+      }
+    >
+      {(field) => {
+        const live = (name: string) => {
+          const props = field(name);
+          return { ...props, value: typed[name], onChange: (event: React.ChangeEvent<HTMLInputElement>) => { props.onChange(); set(name, event.target.value); } };
+        };
+        const pick = (name: string) => {
+          const props = field(name);
+          return { ...props, defaultValue: typed[name], onChange: (value: string) => { props.onChange(); set(name, value); } };
+        };
+        const change = (key: number, name: (typeof LINE_FIELDS)[number], value: string) => setItems((now) => now.map((one) => (one.key === key ? { ...one, [name]: value } : one)));
+        function remove(key: number) {
+          // The lines after it move up a number, so messages would sit on the wrong one
+          items.forEach((_, i) => LINE_FIELDS.forEach((name) => field(name + ending(i)).onChange()));
+          setItems((now) => now.filter((one) => one.key !== key));
+        }
+        return (
+          <>
+            <Group icon={sale ? "invoice" : "bag"} title={sale ? "Invoice" : "Purchase"} className="sm:grid-cols-2">
+              <div className="min-w-0">
+                <SelectField {...pick("contactId")} label={sale ? "Customer" : "Supplier"} options={[["", contactOptions.length ? `Choose a ${who}` : `Add a ${who} first`], ...contactOptions]} />
+                {money && (money.due > 0 || money.advance > 0) && <p className="mt-1.5 text-helper text-ink-meta">{money.due ? `${rupees(money.due)} pending now` : `${rupees(money.advance)} in advance`}</p>}
+              </div>
+              <SelectField {...pick("gst")} label="GST" options={[["no", "Without GST"], ["yes", "With GST"]]} />
+              <Field {...live("date")} label={sale ? "Invoice date" : "Bill date"} type="date" max={today()} />
+              <Field {...live("due")} label="Payment due by (optional)" type="date" min={typed.date} />
+              {!sale && <Field {...live("number")} label="Supplier's bill number (optional)" maxLength={40} />}
+              <Field {...live("vehicle")} label="Vehicle number (optional)" maxLength={16} className="uppercase" />
+            </Group>
+            <Group icon="product" title="Products" className="">
+              {items.map((line, i) => {
+                const end = ending(i);
+                const product = field(`productId${end}`);
+                const number = (name: "bags" | "rate") => {
+                  const props = field(name + end);
+                  return { ...props, value: line[name], onChange: (event: React.ChangeEvent<HTMLInputElement>) => { props.onChange(); change(line.key, name, event.target.value); } };
+                };
+                return (
+                  <div key={line.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-x-3 gap-y-3 not-first:border-t not-first:border-line not-first:pt-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
+                    <div className="col-span-3 sm:col-span-1">
+                      <SelectField {...product} label="Product" defaultValue={line.productId} options={[["", productOptions.length ? "Choose a product" : "Add a product first"], ...productOptions]} onChange={(value) => { product.onChange(); change(line.key, "productId", value); }} />
+                    </div>
+                    <Field {...number("bags")} label="Bags" inputMode="numeric" maxLength={7} />
+                    <Field {...number("rate")} label={typed.gst === "yes" ? "Rate before GST in ₹" : "Rate per bag in ₹"} inputMode="decimal" maxLength={9} />
+                    <button type="button" disabled={items.length === 1} onClick={() => remove(line.key)} aria-label={`Remove product ${i + 1}`} title="Remove" className="mt-6.5 flex size-10.5 items-center justify-center rounded-control text-ink-meta hover:bg-danger-soft hover:text-danger disabled:invisible"><Icon name="close" className="size-4" /></button>
+                  </div>
+                );
+              })}
+              {items.length < MAX_ITEMS && <div><button type="button" onClick={() => setItems((now) => [...now, { key: Math.max(...now.map(({ key }) => key)) + 1, productId: "", bags: "", rate: "" }])} className={secondaryClass}><Icon name="plus" className="size-4" />Add another product</button></div>}
+            </Group>
+            <Group icon="expense" title="Other details" className="sm:grid-cols-2">
+              <Field {...live("freight")} label="Freight and loading in ₹ (optional)" inputMode="numeric" maxLength={10} />
+              <Field {...live("note")} label="Note (optional)" maxLength={200} />
+            </Group>
+            {!bill && (
+              <Group icon="rupee" title={sale ? "Received now" : "Paid now"} className="sm:grid-cols-3">
+                <Field {...field("paid")} label="Amount in ₹ (optional)" inputMode="numeric" maxLength={14} hint={money?.due ? "Older bills are cleared first." : "Leave empty for full credit."} />
+                <SelectField {...field("mode")} label="Paid by" options={MODES.map((mode) => [mode, mode])} />
+                <Field {...field("reference")} label="Reference (optional)" maxLength={40} />
+              </Group>
+            )}
+          </>
+        );
+      }}
+    </FormDialog>
+  );
+}

@@ -1,0 +1,314 @@
+// Amounts are whole rupees. Dates have no time.
+generator client {
+  provider            = "prisma-client"
+  output              = "../generated"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model Party {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique @db.VarChar(100)
+  contact  String    @db.VarChar(60)
+  phone    String    @db.VarChar(10)
+  city     String    @db.VarChar(60)
+  address  String    @db.VarChar(200)
+  gstin    String    @db.VarChar(15)
+  active   Boolean
+  loads    Load[]
+
+  @@map("parties")
+}
+
+model Transporter {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique @db.VarChar(100)
+  contact  String    @db.VarChar(60)
+  phone    String    @db.VarChar(10)
+  city     String    @db.VarChar(60)
+  address  String    @db.VarChar(200)
+  gstin    String    @db.VarChar(15)
+  pan      String    @db.VarChar(10)
+  /// Brokerage they already owed when added.
+  opening  Int
+  active   Boolean
+  vehicles Vehicle[]
+  drivers  Driver[]
+  trips    Trip[]
+  payments Payment[]
+
+  @@map("transporters")
+}
+
+model Vehicle {
+  id            Int         @id @default(autoincrement())
+  transporterId Int
+  transporter   Transporter @relation(fields: [transporterId], references: [id], onDelete: Cascade)
+  number        String      @unique @db.VarChar(16)
+  type          String      @db.VarChar(20)
+  tyres         Int
+  tonnes        Float
+  active        Boolean
+
+  @@map("vehicles")
+}
+
+model Driver {
+  id            Int         @id @default(autoincrement())
+  transporterId Int
+  transporter   Transporter @relation(fields: [transporterId], references: [id], onDelete: Cascade)
+  name          String      @db.VarChar(60)
+  phone         String      @db.VarChar(10)
+  licence       String      @db.VarChar(20)
+  active        Boolean
+  trips         Trip[]
+
+  @@map("drivers")
+}
+
+/// Fixed brokerage for one trip, by lorry size.
+model Rate {
+  id     Int   @id @default(autoincrement())
+  tyres  Int
+  tonnes Float
+  amount Int
+
+  @@unique([tyres, tonnes])
+  @@map("brokerage_rates")
+}
+
+model Trip {
+  id            Int          @id @default(autoincrement())
+  date          DateTime     @db.Date
+  transporterId Int?
+  transporter   Transporter? @relation(fields: [transporterId], references: [id], onDelete: Restrict)
+  /// The number as it was when booked.
+  vehicle       String       @db.VarChar(16)
+  driverId      Int?
+  driver        Driver?      @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  /// Paid by the transporter.
+  brokerage     Int
+  status        String       @db.VarChar(12)
+  started       DateTime?    @db.Date
+  delivered     DateTime?    @db.Date
+  dispute       String?      @db.VarChar(200)
+  loads         Load[]
+  payments      Payment[]
+  documents     Document[]
+
+  @@map("trips")
+}
+
+/// One consignment on a lorry: a party's goods, from one place to another.
+model Load {
+  tripId   Int
+  trip     Trip   @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  partyId  Int
+  party    Party  @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  /// 1 for the first load, 2 for the second and so on.
+  place    Int
+  material String @db.VarChar(60)
+  tonnes   Float
+  from     String @db.VarChar(60)
+  to       String @db.VarChar(60)
+  loadAt   String @db.VarChar(200)
+  unloadAt String @db.VarChar(200)
+
+  @@id([tripId, place])
+  @@map("loads")
+}
+
+/// Brokerage received from a transporter. Never changed or removed, only reversed.
+model Payment {
+  id            Int          @id @default(autoincrement())
+  date          DateTime     @db.Date
+  transporterId Int
+  transporter   Transporter  @relation(fields: [transporterId], references: [id], onDelete: Restrict)
+  /// Empty when it is for the opening balance.
+  tripId        Int?
+  trip          Trip?        @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  amount        Int
+  mode          String       @db.VarChar(20)
+  reference     String       @db.VarChar(40)
+  reversesId    Int?         @unique
+  reverses      Payment?     @relation("Reversal", fields: [reversesId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy    Payment?     @relation("Reversal")
+  createdAt     DateTime     @default(now())
+
+  @@map("payments")
+}
+
+model Expense {
+  id        Int      @id @default(autoincrement())
+  date      DateTime @db.Date
+  category  String   @db.VarChar(30)
+  paidTo    String   @db.VarChar(60)
+  amount    Int
+  mode      String   @db.VarChar(20)
+  reference String   @db.VarChar(40)
+  note      String   @db.VarChar(200)
+  createdAt DateTime @default(now())
+
+  @@map("expenses")
+}
+
+/// The file itself is in backend/files, named by this id.
+model Document {
+  id       Int      @id @default(autoincrement())
+  tripId   Int
+  trip     Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  type     String   @db.VarChar(30)
+  number   String   @db.VarChar(40)
+  date     DateTime @db.Date
+  file     String   @db.VarChar(255)
+  fileType String   @db.VarChar(30)
+
+  @@map("documents")
+}
+
+/// Someone who uses the portal. Roles are listed in modules/account/user.ts.
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(60)
+  username  String   @unique @db.VarChar(30)
+  email     String?  @unique @db.VarChar(120)
+  phone     String   @db.VarChar(10)
+  role      String   @db.VarChar(20)
+  /// Salt and scrypt hash. Empty until a password is set, and no password matches it then.
+  password  String   @db.VarChar(200)
+  active    Boolean
+  createdAt DateTime @default(now())
+
+  sessions  Session[]
+
+  @@map("users")
+}
+
+/// Someone logged in on one browser.
+model Session {
+  /// SHA-256 of the cookie, so the cookie itself is not in the database.
+  id        String   @id @db.Char(64)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+
+  @@map("sessions")
+}
+
+/// Trading: someone cement is sold to (customer) or bought from (supplier).
+model TradeContact {
+  id       Int            @id @default(autoincrement())
+  /// customer or supplier
+  kind     String         @db.VarChar(10)
+  name     String         @db.VarChar(100)
+  /// Direct customer, Sub dealer or Retailer. Empty for a supplier.
+  type     String         @db.VarChar(20)
+  contact  String         @db.VarChar(60)
+  phone    String         @db.VarChar(10)
+  city     String         @db.VarChar(60)
+  address  String         @db.VarChar(200)
+  gstin    String         @db.VarChar(15)
+  /// Pending when added: owed by a customer, or to a supplier.
+  opening  Int
+  active   Boolean
+  bills    TradeBill[]
+  payments TradePayment[]
+
+  @@unique([kind, name])
+  @@map("trade_contacts")
+}
+
+model TradeProduct {
+  id     Int             @id @default(autoincrement())
+  name   String          @unique @db.VarChar(100)
+  hsn    String          @db.VarChar(8)
+  /// Percent.
+  gst    Float
+  active Boolean
+  items  TradeBillItem[]
+
+  @@map("trade_products")
+}
+
+/// A sale or a purchase. Cancelled when wrong, never removed.
+model TradeBill {
+  id        Int             @id @default(autoincrement())
+  /// sale or purchase
+  kind      String          @db.VarChar(10)
+  contactId Int
+  contact   TradeContact    @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  date      DateTime        @db.Date
+  due       DateTime?       @db.Date
+  gst       Boolean
+  igst      Boolean
+  /// Ours on a sale, the supplier's on a purchase.
+  number    String          @db.VarChar(40)
+  /// Sales only, such as GST/26-27 and 1.
+  series    String?         @db.VarChar(12)
+  serial    Int?
+  vehicle   String          @db.VarChar(16)
+  freight   Int
+  note      String          @db.VarChar(200)
+  cancelled Boolean         @default(false)
+  createdAt DateTime        @default(now())
+  items     TradeBillItem[]
+
+  @@unique([series, serial])
+  @@map("trade_bills")
+}
+
+/// The product's name, HSN and GST are kept as they were when billed.
+model TradeBillItem {
+  billId    Int
+  bill      TradeBill    @relation(fields: [billId], references: [id], onDelete: Cascade)
+  /// 1 for the first line, 2 for the second and so on.
+  place     Int
+  productId Int
+  product   TradeProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  name      String       @db.VarChar(100)
+  hsn       String       @db.VarChar(8)
+  gst       Float
+  bags      Int
+  /// Rupees for a bag, before GST.
+  rate      Decimal      @db.Decimal(8, 2)
+
+  @@id([billId, place])
+  @@map("trade_bill_items")
+}
+
+/// Money from a customer or to a supplier. Never changed or removed, only reversed.
+model TradePayment {
+  id         Int           @id @default(autoincrement())
+  date       DateTime      @db.Date
+  contactId  Int
+  contact    TradeContact  @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  amount     Int
+  mode       String        @db.VarChar(20)
+  reference  String        @db.VarChar(40)
+  reversesId Int?          @unique
+  reverses   TradePayment? @relation("TradeReversal", fields: [reversesId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy TradePayment? @relation("TradeReversal")
+  createdAt  DateTime      @default(now())
+
+  @@map("trade_payments")
+}
+
+/// What is printed on bills. One row, with id 1.
+model TradeBusiness {
+  id      Int    @id
+  name    String @db.VarChar(100)
+  address String @db.VarChar(200)
+  phone   String @db.VarChar(10)
+  gstin   String @db.VarChar(15)
+  bank    String @db.VarChar(100)
+  account String @db.VarChar(20)
+  ifsc    String @db.VarChar(11)
+  upi     String @db.VarChar(100)
+  terms   String @db.VarChar(500)
+
+  @@map("trade_business")
+}

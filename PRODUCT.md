@@ -1,0 +1,68 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Stack
+Frontend: Next.js (App Router), TypeScript, Tailwind CSS. Backend: Node, MySQL (XAMPP on the development computer) with Prisma 7. Later: server-side PDF, Linux VPS (2 vCPU, 8 GB RAM).
+
+## Users
+Office staff and the owner of two businesses in Burdwan, West Bengal. Roles: SUPER_ADMIN, TRANSPORT_STAFF, TRADING_STAFF.
+
+## Product Purpose
+A public website for Joy Guru Transport, and one portal for Joy Guru Transport (truck brokerage) and Joy Guru Trading (buying and selling cement).
+
+Joy Guru Transport is a middleman. A party (a company) gives it a transport order; it books a lorry from a transporter to carry the load, and the transporter pays it brokerage. The freight is settled between the party and the transporter, so the portal does not record it. The brokerage ledger is for Joy Guru's own management. Vehicles and drivers belong to a transporter and are kept inside that transporter's record, not as separate screens.
+
+One lorry can carry up to six loads. Each load has its own party, material, weight, pickup and drop, and one party can have several loads. The booking still has one brokerage.
+
+Brokerage is a fixed amount per trip, set by the lorry's tyres and tonne capacity on the Brokerage Rates screen. Staff can change a rate at any time, and can change the amount on a single booking. A booking keeps the amount it was saved with.
+
+Joy Guru Trading buys cement from suppliers and sells it to direct customers, sub dealers and retailers, for cash or on credit. It keeps no stock. GST is switched on or off on each bill. GST sales are numbered GST/26-27/001 and the others INV/26-27/001, from 1 each financial year. A payment is one sum: it clears the opening balance, then the oldest bills, and anything over is an advance. Sales are not linked to purchases, so gross profit is sales less purchases for a period, before GST.
+
+## Capabilities and Constraints
+- Login asks only for email/username and password. The server decides the role and landing page.
+- SUPER_ADMIN lands on the portal selector; TRANSPORT_STAFF on /transport/dashboard; TRADING_STAFF on /trading/purchases.
+- Roles are fixed: Owner (SUPER_ADMIN), Transport staff and Trading staff. Only the Owner sees and manages Users & Roles, in the account menu.
+- Staff are locked to their own business, enforced on the server.
+- Password reset is automatic, by emailed link, with no administrator step. The screen exists; sending needs an email service.
+- Entries are reversed, never silently deleted.
+- Both businesses are saved in MySQL through the API. Trading's tables start with `trade_`.
+- A wrong Trading bill is cancelled, never deleted, so its number stays used.
+- WhatsApp messages go through whatsapp-web.js, linked by scanning a code in Trading's Settings. Nothing is sent until someone reads the message and presses Send. It needs Google Chrome on the server, or `CHROME_PATH`. The login is kept in `backend/whatsapp`; treat that folder like a password.
+- Passwords are saved as salted scrypt hashes. A login lasts 12 hours in an HttpOnly cookie, and the database keeps only a hash of it. Five wrong passwords lock that account's login for 15 minutes. The backend checks the login and role on every request.
+- `npm run set-password`, run on the server computer, gives the first owner a new random password; add `-- <username>` for someone else.
+- Use HTTPS before the portal is opened outside the office. Over plain HTTP, passwords can be read on the network.
+
+## Website
+- One public page, for Transport only. Trading is never mentioned on it. It speaks to companies with a load and to lorry owners.
+- `domain.com` is the website and `admin.domain.com` is the portal: one app, told apart by the address in `next.config.ts`. On the website's domain, portal pages and the portal's API are not found. On localhost or a plain IP address both open. The web server in front must pass the original `Host` header on.
+- Enquiries open the visitor's own WhatsApp with the message typed in. Nothing is saved.
+- The phone number, email and address are in `modules/website/enquiry.ts` (`OFFICE`). The email is still empty, and the address is only the town.
+
+## Running
+Start MySQL in XAMPP, then `npm run dev`. It updates the database's tables, then starts the backend (port 4000) and the frontend (port 3000) together. `npm run db:seed` fills an empty database with sample records. After changing `schema.prisma`, run `npm run db:migrate`. Settings are in `backend/.env`.
+
+## Code Structure
+- `backend/` is the API: `prisma/` has the tables and migrations, `src/<business>/` has that business's routes. The frontend passes `/api` on to it.
+- `backend/data/roads.json` has India's main roads from OpenStreetMap (ODbL, December 2026). The booking map finds routes on it, so no route is sent to a map service.
+- The checks on what people type live in `modules/<business>/` and the backend runs them. The browser does not decide what is saved.
+- `modules/website/` is the public page. `app/page.tsx` shows it.
+- `modules/<business>/` holds one business: `module.ts` (menu and screens), its data and calculations, and a folder per screen.
+- `app/<business>/` holds only routes. A menu item without its own folder shows the "not built yet" page.
+- `components/` holds what both businesses share: `layout/`, `ui/`, `brand/`.
+- Transport's Payments, Expenses, Brokerage Ledger and Reports are built.
+
+## Brand Commitments
+Clean, industrial/enterprise UI. Light theme only, no dark mode. design.md is the visual spec; its tokens live in app/globals.css. No logo supplied; the number-plate wordmark is a proposal.
+
+## Open Decisions (assumed, not confirmed by the client)
+- When a lorry carries several loads, brokerage is charged once for the lorry, not once for each load.
+- The amounts on the Brokerage Rates screen are samples until the client gives the real ones.
+- The website says a company pays Joy Guru nothing, that small loads can share a lorry, and gives the usual tonnes for each number of tyres (6 to 18 tyres, 10 to 40 tonnes).
+- An unknown vehicle number blocks the save and prompts for vehicle and transporter.
+- Cement freight counts only when it is charged on the bill, and is taxed at the highest GST rate on that bill.
+- Cement rates are typed before GST. A customer without a GSTIN is billed as being in the same state.
