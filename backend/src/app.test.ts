@@ -16,6 +16,7 @@ if (!process.env.DATABASE_URL && existsSync(resolve(root, "backend/.env"))) proc
 const url = new URL(process.env.DATABASE_URL ?? "mysql://root:@127.0.0.1:3306/joy_guru");
 if (!url.pathname.endsWith("_test")) url.pathname += "_test";
 process.env.DATABASE_URL = url.href;
+process.env.WHATSAPP_DIR = join(tmpdir(), "joy-guru-no-whatsapp");
 process.env.FILES_DIR = mkdtempSync(join(tmpdir(), "joy-guru-files-"));
 
 const { connect } = await import("./db.ts");
@@ -280,13 +281,14 @@ test("cement is bought and sold on credit, numbered, paid, cancelled and kept", 
 test("nothing opens without a login, and staff stay in their own business", async () => {
   const get = async (path: string, as: string) => (await fetch(new URL(path, base), { headers: { cookie: as } })).status;
   const put = (path: string, as: string, body: object) => fetch(new URL(path, base), { method: "PUT", headers: { cookie: as, "content-type": "application/json" }, body: JSON.stringify(body) });
-  for (const path of ["/api/transport", "/api/trading", "/api/account", "/api/transport/documents/1/file", "/api/nothing"]) assert.deepEqual([await get(path, ""), await get(path, `joy_guru_session=${"0".repeat(64)}`)], [401, 401], path);
+  for (const path of ["/api/transport", "/api/trading", "/api/trading/whatsapp", "/api/account", "/api/transport/documents/1/file", "/api/nothing"]) assert.deepEqual([await get(path, ""), await get(path, `joy_guru_session=${"0".repeat(64)}`)], [401, 401], path);
   assert.equal((await fetch(`${base}/parties`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, 401);
 
   const staff = { name: "Asha", username: "asha", email: "asha@example.com", role: "TRADING_STAFF", password: "asha pass", again: "asha pass" };
   const { id } = await send("POST", "/api/account/users", staff);
   const first = await logIn("ASHA@example.com", "asha pass");
-  assert.deepEqual([first.home, await get("/api/account", first.cookie), await get("/api/transport", first.cookie), await get("/api/trading", first.cookie)], ["/trading/purchases", 200, 403, 200]);
+  assert.deepEqual([first.home, await get("/api/account", first.cookie), await get("/api/transport", first.cookie), await get("/api/trading", first.cookie), await get("/api/trading/whatsapp", first.cookie)], ["/trading/purchases", 200, 403, 200, 200]);
+  assert.equal((await fetch(new URL("/api/trading/whatsapp/connect", base), { method: "POST", headers: { cookie: first.cookie, "content-type": "application/json" }, body: "{}" })).status, 403);
   assert.match(first.set, /HttpOnly; SameSite=Lax; Max-Age=43200$/);
   const token = first.cookie.split("=")[1];
   assert.equal(await prisma.session.count({ where: { id: token } }), 0); // only its hash is saved
@@ -294,7 +296,7 @@ test("nothing opens without a login, and staff stay in their own business", asyn
   // A new role counts at once. A new password, being inactive, logging out and time each end the login.
   await send("PUT", `/api/account/users/${id}`, { ...staff, role: "TRANSPORT_STAFF", password: "", again: "" });
   assert.equal(await get("/api/transport", first.cookie), 200);
-  assert.equal(await get("/api/trading", first.cookie), 403);
+  assert.deepEqual([await get("/api/trading", first.cookie), await get("/api/trading/whatsapp", first.cookie)], [403, 403]);
   const second = await logIn("asha", "asha pass");
   assert.equal((await put("/api/account/profile/password", second.cookie, { current: "asha pass", password: "asha new pass", again: "asha new pass" })).status, 200);
   assert.deepEqual([await get("/api/account", first.cookie), await get("/api/account", second.cookie)], [401, 200]);

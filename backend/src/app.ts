@@ -14,6 +14,7 @@ import { money } from "./transport/money.ts";
 import { findRoute } from "./transport/roads.ts";
 import { readTrading } from "./trading/lists.ts";
 import { trading } from "./trading/trading.ts";
+import { whatsapp } from "./trading/whatsapp.ts";
 
 /** One part of the API: what it sends when asked, and the changes it takes. */
 type Part = { read: (db: Prisma.TransactionClient, id: number) => Promise<unknown>; run: (route: string, call: Omit<Parameters<Routes[string]>[0], "lists">, id: number) => Promise<Reply> | undefined };
@@ -109,6 +110,7 @@ export function createApp(prisma: PrismaClient) {
       if (!name || !Object.hasOwn(PARTS, name)) throw new Refused(404, "Not found.");
       const business = ({ transport: "Transport", trading: "Trading" } as const)[name];
       if (business && !canOpen(person as Pick<User, "role"> as User, business)) throw new Refused(403, `Your role cannot open ${business}.`);
+      if (name === "trading" && path?.match(/^\/whatsapp(\/|$)/)) return send(200, await whatsapp(`${request.method} ${path.slice("/whatsapp".length)}`, request.method === "GET" ? {} : await readBody(request, 20_000), prisma, person.role === "SUPER_ADMIN"));
       const found = PARTS[name];
       const file = name === "transport" && path?.match(/^\/documents\/(\d+)\/file$/);
 

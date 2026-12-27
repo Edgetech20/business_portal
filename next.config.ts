@@ -6,7 +6,7 @@ const website = [{ type: "host" as const, value: "(?!admin\\.|localhost$|[\\d.]+
 
 const config: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ["@prisma/adapter-mariadb", "mariadb"],
+  serverExternalPackages: ["@prisma/adapter-mariadb", "mariadb", "baileys"],
   turbopack: { root: __dirname },
   redirects: async () => [{ source: "/", has: portal, destination: "/login", permanent: false }],
   rewrites: async () => ({

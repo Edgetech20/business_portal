@@ -32,7 +32,7 @@ Joy Guru Trading buys cement from suppliers and sells it to direct customers, su
 - Entries are reversed, never silently deleted.
 - Both businesses are saved in MySQL through the API. Trading's tables start with `trade_`.
 - A wrong Trading bill is cancelled, never deleted, so its number stays used.
-- WhatsApp messages open in the staff member's own WhatsApp with the text typed in, and they press send there. The portal cannot tell whether it was sent.
+- WhatsApp is a trial of Baileys, an unofficial library. The owner links one spare number in Trading's Settings, and Send uses it whoever is logged in. WhatsApp can block that number. Without a link, or if it fails, the message opens in the staff member's own WhatsApp. Nothing goes until someone presses Send. The login is kept in `backend/whatsapp` (`WHATSAPP_DIR`); treat that folder like a password.
 - The API runs inside Next.js (`pages/api/[...path].ts`), so there is one program and one port.
 - `npm run set-password` needs a command line. On web hosting, the first owner's password comes from `FIRST_PASSWORD`. See HOSTINGER.md.
 - Passwords are saved as salted scrypt hashes. A login lasts 12 hours in an HttpOnly cookie, and the database keeps only a hash of it. Five wrong passwords lock that account's login for 15 minutes. The backend checks the login and role on every request.
