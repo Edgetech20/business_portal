@@ -34,14 +34,14 @@ Push to `main`, and Hostinger deploys both sites. Before a big change, download 
 
 In phpMyAdmin, empty the `password` of that owner in the `users` table, set `FIRST_PASSWORD` again and restart the app. Delete the variable afterwards.
 
-## The WhatsApp trial (branch `baileys-trial` only)
+## The WhatsApp trial
 
 Baileys is not WhatsApp's own, and WhatsApp can block the number. Use a spare one, never the main number or the one on the website.
 
-1. Deploy this branch to the portal's site, log in as the owner and open Trading > Settings.
+1. On the portal, log in as the owner and open Trading > Settings.
 2. Press Connect WhatsApp and scan the code with the spare phone.
 3. Send only to your own phones for a week or two.
 4. After a Redeploy, send again without scanning. The login must have stayed, in `joy-guru-whatsapp` beside `hbuilds`.
-5. If it cannot connect from Hostinger, or the number is blocked, go back to `main`. Staff can always use their own WhatsApp.
+5. If it cannot connect from Hostinger, or the number is blocked, press Disconnect. Notify then opens the staff member's own WhatsApp.
 
 Leave `joy-guru-whatsapp` out of backups. Anyone with that folder can use the number.
