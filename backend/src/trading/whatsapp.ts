@@ -1,23 +1,17 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import type { WASocket } from "baileys";
 import { MAX_MESSAGE, type WhatsappStatus } from "../../../modules/trading/whatsapp/status.ts";
 import type { PrismaClient } from "../../generated/client.ts";
 import { Refused } from "../http.ts";
-import { keptFolder } from "../transport/files.ts";
+import { readLogin } from "./whatsapp-login.ts";
 
 // A trial of Baileys, which is not WhatsApp's own. WhatsApp can block the number, so link a spare one.
 
-// The linked login. Anyone with this folder can use the WhatsApp account, so keep it out of backups that leave the office.
-const FOLDER = keptFolder("whatsapp", process.env.WHATSAPP_DIR);
-// Holds the linked number, once a phone has really scanned the code
-const LINKED = join(FOLDER, "linked");
 const OFF: WhatsappStatus = { state: "off", qr: "", phone: "", problem: "" };
 /** Changed only by the tests. */
 export const tools = {
   // Loaded when first needed, as most requests never use it
-  load: async () => (await import("baileys")) as Pick<typeof import("baileys"), "makeWASocket" | "useMultiFileAuthState" | "generateMessageIDV2">,
+  load: async () => (await import("baileys")) as Pick<typeof import("baileys"), "makeWASocket" | "generateMessageIDV2" | "initAuthCreds" | "BufferJSON" | "proto">,
   /** Stays connected this long after a message, so the other phone can ask for it again if it could not read it. */
   idle: 3 * 60_000,
   gap: 4_000,
@@ -27,10 +21,19 @@ let status = OFF;
 let client: WASocket | undefined;
 let closing: Promise<unknown> = Promise.resolve();
 let saving: Promise<unknown> = Promise.resolve();
+/** Waits until every key WhatsApp gave is in the database. */
+let saved = (): Promise<unknown> => Promise.resolve();
 let timer: NodeJS.Timeout | undefined;
 let waiting = 0;
 
-const linked = () => (existsSync(LINKED) ? readFileSync(LINKED, "utf8") : "");
+let db: PrismaClient;
+let number: string | undefined;
+/** The linked number, once a phone has really scanned the code. Read from the database at the first request. */
+const linked = () => number ?? "";
+function link(phone: string) {
+  number = phone;
+  saving = saving.then(() => db.whatsappLogin.upsert({ where: { name: "linked" }, create: { name: "linked", value: phone }, update: { value: phone } })).catch(console.error);
+}
 /** What the screens see. "idle" is linked and disconnected until the next message. */
 const current = (): WhatsappStatus => (status.state === "off" && linked() ? { ...status, state: "idle", phone: linked() } : status);
 
@@ -40,14 +43,14 @@ function close(problem = "") {
   client = undefined;
   clearTimeout(timer);
   status = { ...OFF, problem };
-  if (old) closing = old.end(undefined).catch(() => {}).then(() => saving);
+  if (old) closing = old.end(undefined).catch(() => {}).then(() => Promise.all([saving, saved()]));
 }
 
 /** Disconnects and forgets the link. */
 function forget(problem = "") {
-  rmSync(LINKED, { force: true });
+  link("");
   close(problem);
-  closing = closing.then(() => rmSync(FOLDER, { recursive: true, force: true })).catch(console.error);
+  closing = Promise.all([closing, saving]).then(() => db.whatsappLogin.deleteMany()).catch(console.error);
 }
 
 /** Disconnects once nothing has been sent for a while. */
@@ -73,11 +76,11 @@ async function start(again = 0) {
   try {
     await closing; // two connections with one login push each other out
     const [library, { default: qrcode }] = await Promise.all([tools.load(), import("qrcode")]);
-    mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
-    const { state, saveCreds } = await library.useMultiFileAuthState(FOLDER);
+    const login = await readLogin(db, library);
     if (status !== opening) return; // stopped while it was loading
+    saved = login.saved;
     const mine = library.makeWASocket({
-      auth: state,
+      auth: login.state,
       logger: quiet, // its own log can hold messages and keys
       browser: ["Joy Guru Portal", "Chrome", "1.0"],
       markOnlineOnConnect: false, // the phone keeps ringing for new messages
@@ -88,18 +91,18 @@ async function start(again = 0) {
     });
     client = mine;
     mine.ev.on("creds.update", () => {
-      saving = saving.then(saveCreds).catch(console.error);
+      saving = saving.then(login.saveCreds).catch(console.error);
     });
     mine.ev.on("connection.update", async ({ connection, qr: code, lastDisconnect }) => {
       if (client !== mine) return;
       if (code) {
-        rmSync(LINKED, { force: true }); // a code means there is no link
+        if (linked()) link(""); // a code means there is no link
         const qr = await qrcode.toDataURL(code, { margin: 1, width: 264 });
         if (client === mine && status.state !== "ready") status = { ...OFF, state: "scan", qr };
       }
       if (connection === "open") {
         const phone = mine.user?.id.split(/[:@]/)[0] ?? "";
-        writeFileSync(LINKED, phone);
+        link(phone);
         status = { ...OFF, state: "ready", phone };
         rest();
       }
@@ -188,6 +191,8 @@ function inTurn(work: () => Promise<void>) {
 
 /** The parts of the API under /trading/whatsapp. Kept out of the database's queue, since WhatsApp can be slow. */
 export async function whatsapp(route: string, body: Record<string, unknown>, prisma: PrismaClient, owner: boolean): Promise<WhatsappStatus | { id: number }> {
+  db = prisma;
+  number ??= (await db.whatsappLogin.findUnique({ where: { name: "linked" } }))?.value ?? "";
   // Whoever scans the code decides which number sends, so only the owner gets it
   if (route === "GET ") return owner ? current() : { ...current(), qr: "" };
   if (route === "POST /connect" || route === "POST /disconnect") {

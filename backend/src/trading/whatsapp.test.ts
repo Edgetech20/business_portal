@@ -1,15 +1,10 @@
 // A pretend WhatsApp: no network, no database and no real messages.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import type { PrismaClient } from "../../generated/client.ts";
 
-const folder = (process.env.WHATSAPP_DIR = mkdtempSync(join(tmpdir(), "joy-guru-whatsapp-")));
-after(() => rmSync(folder, { recursive: true, force: true }));
 const { tools, whatsapp } = await import("./whatsapp.ts");
 await import("qrcode"); // loaded now, so a busy computer does not use up the short idle time
 
@@ -46,11 +41,18 @@ class Socket {
   }
 }
 let made = 0;
-tools.load = async () => ({ makeWASocket: () => new Socket(), useMultiFileAuthState: async () => ({ state: {}, saveCreds: async () => {} }), generateMessageIDV2: () => `id${made++}` }) as unknown as Awaited<ReturnType<typeof tools.load>>;
+const { BufferJSON, initAuthCreds, proto } = await import("baileys");
+tools.load = async () => ({ makeWASocket: () => new Socket(), BufferJSON, initAuthCreds, proto, generateMessageIDV2: () => `id${made++}` }) as unknown as Awaited<ReturnType<typeof tools.load>>;
 Object.assign(tools, { idle: 800, gap: 150, confirm: 300 });
 
 let phone = "9876543210";
-const prisma = { tradeContact: { findUnique: async () => ({ id: 1, name: "A", phone }) } } as unknown as PrismaClient;
+const rows = new Map<string, string>([["creds", JSON.stringify({ old: true })]]);
+const whatsappLogin = {
+  findUnique: async ({ where: { name } }: { where: { name: string } }) => (rows.has(name) ? { name, value: rows.get(name) } : null),
+  upsert: async ({ create: { name, value } }: { create: { name: string; value: string } }) => void rows.set(name, value),
+  deleteMany: async () => rows.clear(),
+};
+const prisma = { whatsappLogin, tradeContact: { findUnique: async () => ({ id: 1, name: "A", phone }) } } as unknown as PrismaClient;
 const call = async (route: string, body = {}, owner = true) => (await whatsapp(route, body, prisma, owner)) as { state: string; phone: string; problem: string; qr: string };
 const send = (text: string) => call("POST /send", { contactId: 1, text }, false);
 const until = async (state: string) => {
@@ -100,7 +102,7 @@ test("one linked number sends for everyone, and connects only to send", async ()
   assert.equal(most, 1);
   await until("idle");
   assert.equal((await call("POST /disconnect")).state, "off");
-  assert.equal(existsSync(folder), false); // the login is gone from the server too
+  assert.equal(rows.size, 0); // the login is gone from the server too
   await assert.rejects(send("late"), /not connected/);
 
   // Unlinked from the phone, or blocked, while the portal was away

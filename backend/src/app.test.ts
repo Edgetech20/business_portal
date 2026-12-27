@@ -16,7 +16,6 @@ if (!process.env.DATABASE_URL && existsSync(resolve(root, "backend/.env"))) proc
 const url = new URL(process.env.DATABASE_URL ?? "mysql://root:@127.0.0.1:3306/joy_guru");
 if (!url.pathname.endsWith("_test")) url.pathname += "_test";
 process.env.DATABASE_URL = url.href;
-process.env.WHATSAPP_DIR = join(tmpdir(), "joy-guru-no-whatsapp");
 process.env.FILES_DIR = mkdtempSync(join(tmpdir(), "joy-guru-files-"));
 
 const { connect } = await import("./db.ts");
@@ -339,4 +338,23 @@ test("requests that are not from the screens are refused", async () => {
   assert.deepEqual([(await send("POST", "/nothing", {})).status, (await send("DELETE", "/parties/99999")).status], [404, 404]);
   assert.deepEqual([(await send("GET", "/api/constructor")).status, (await send("GET", "/api/account/documents/1/file")).status], [404, 404]);
   assert.equal((await send("POST", "/parties", { name: "x".repeat(501) })).status, 400);
+});
+
+test("the WhatsApp login comes back from the database exactly as it was", async () => {
+  const library = await import("baileys");
+  const { readLogin } = await import("./trading/whatsapp-login.ts");
+  await prisma.whatsappLogin.deleteMany();
+  const first = await readLogin(prisma, library);
+  const key = library.initAuthCreds().signedIdentityKey;
+  // More than one at once, names that differ only in capitals, and as many as WhatsApp makes at a new link
+  const many = Object.fromEntries(Array.from({ length: 812 }, (_, i) => [String(i), key]));
+  await Promise.all([first.saveCreds(), first.state.keys.set({ "pre-key": many }), first.state.keys.set({ session: { aB: Buffer.from([1, 255]), Ab: Buffer.from([2]) } }), first.state.keys.set({ "app-state-sync-key": { "x/+=": { keyData: Buffer.from([9]) } } })]);
+  const again = await readLogin(prisma, library);
+  assert.deepEqual(again.state.creds, JSON.parse(JSON.stringify(first.state.creds, library.BufferJSON.replacer), library.BufferJSON.reviver));
+  const { aB, Ab } = await again.state.keys.get("session", ["aB", "Ab", "none"]);
+  assert.deepEqual([[...aB], [...Ab], Object.keys(await again.state.keys.get("pre-key", ["0", "811", "812"]))], [[1, 255], [2], ["0", "811"]]);
+  assert.deepEqual([...(await again.state.keys.get("app-state-sync-key", ["x/+="]))["x/+="].keyData!], [9]);
+  await again.state.keys.set({ session: { aB: null } });
+  assert.deepEqual(Object.keys(await again.state.keys.get("session", ["aB", "Ab"])), ["Ab"]);
+  await prisma.whatsappLogin.deleteMany();
 });

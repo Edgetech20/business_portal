@@ -312,3 +312,12 @@ model TradeBusiness {
 
   @@map("trade_business")
 }
+
+/// The linked WhatsApp login. Anyone who can read this table can use that number.
+/// Names tell capital letters apart: see the migration.
+model WhatsappLogin {
+  name  String @id @db.VarChar(191)
+  value String @db.MediumText
+
+  @@map("whatsapp_login")
+}

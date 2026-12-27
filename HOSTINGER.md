@@ -20,7 +20,7 @@ Add it as another website from the same repository, with the same settings but *
 ## 3. Check before real records go in
 
 - Runtime logs of the portal say `Uploaded documents are kept in /home/.../domains/admin.domain.com/joy-guru-files`. If the folder has `hbuilds` or `public_html` in it, stop: updates would delete documents. Set `FILES_DIR` to a folder outside both.
-- Upload a document, press Redeploy, and open the document again.
+- Upload a document, press Redeploy, and open the document again. Hostinger support does not promise that this folder survives, so do this before trusting it, and again after any change of plan.
 - Plan a load on the website. The road must show.
 - `domain.com/login` must say not found.
 
@@ -41,7 +41,7 @@ Baileys is not WhatsApp's own, and WhatsApp can block the number. Use a spare on
 1. On the portal, log in as the owner and open Trading > Settings.
 2. Press Connect WhatsApp and scan the code with the spare phone.
 3. Send only to your own phones for a week or two.
-4. After a Redeploy, send again without scanning. The login must have stayed, in `joy-guru-whatsapp` beside `hbuilds`.
+4. After a Redeploy, send again without scanning. The login is kept in the database.
 5. If it cannot connect from Hostinger, or the number is blocked, press Disconnect. Notify then opens the staff member's own WhatsApp.
 
-Leave `joy-guru-whatsapp` out of backups. Anyone with that folder can use the number.
+Anyone with a copy of the database can use the number. If a copy is lost, remove the portal from Linked devices on the phone.

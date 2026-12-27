@@ -128,7 +128,7 @@ server() {
   fi
 
   id "$APP" >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin "$APP"
-  install -d -m 750 -o "$APP" -g "$APP" "$DATA" "$DATA/files" "$DATA/whatsapp"
+  install -d -m 750 -o "$APP" -g "$APP" "$DATA" "$DATA/files"
   install -d -o "$APP" -g "$APP" "$ROOT/releases"
   install -d -m 700 "$BACKUPS"
 }
@@ -156,7 +156,6 @@ SQL
     put "$CONF/env" 640 <<ENV
 DATABASE_URL="mysql://joy_guru:$password@127.0.0.1:3306/joy_guru"
 FILES_DIR=$DATA/files
-WHATSAPP_DIR=$DATA/whatsapp
 ENV
   fi
   chgrp "$APP" "$CONF/env"
@@ -165,7 +164,7 @@ ENV
 services() {
   put /usr/local/sbin/joy-guru-backup 755 <<BACKUP || true
 #!/usr/bin/env bash
-# Copies the database and the uploaded documents, and keeps 14 days.
+# Copies the database and the uploaded documents, and keeps 14 days. They hold the WhatsApp login too, so keep them private.
 set -euo pipefail
 umask 077
 cd $BACKUPS
