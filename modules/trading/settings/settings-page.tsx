@@ -60,7 +60,7 @@ export function SettingsPage() {
   );
 }
 
-const BADGES = { off: ["neutral", "Not connected"], starting: ["wait", "Connecting"], scan: ["wait", "Waiting for scan"], ready: ["ok", "Connected"] } as const;
+const BADGES = { off: ["neutral", "Not connected"], starting: ["wait", "Connecting"], scan: ["wait", "Waiting for scan"], ready: ["ok", "Connected"], idle: ["ok", "Connected"] } as const;
 
 /** Links the office WhatsApp by scanning a code, as WhatsApp Web does. */
 function Whatsapp() {
@@ -86,11 +86,12 @@ function Whatsapp() {
 
   const [tone, label] = BADGES[status?.state ?? "off"];
   const problem = failed || status?.problem;
+  const connected = status?.state === "ready" || status?.state === "idle";
   return (
     <Panel title="WhatsApp" action={status && <Badge tone={tone}>{label}</Badge>}>
       <div className="border-t border-line p-5 text-body">
         {problem && <p role="alert" className="mb-4 rounded-control bg-danger-soft px-4 py-3 text-cell text-danger">{problem}</p>}
-        {status?.state === "ready" && <p className="text-ink">Messages go from <strong className="font-semibold">+{status.phone}</strong>.</p>}
+        {connected && <p className="text-ink">Messages go from <strong className="font-semibold">+{status.phone}</strong>.</p>}
         {status?.state === "starting" && <p role="status" className="text-ink-meta">Opening WhatsApp. This can take a minute.</p>}
         {status?.state === "scan" && (
           <div className="flex flex-wrap items-center gap-6">
@@ -106,7 +107,7 @@ function Whatsapp() {
         {status?.state === "off" && <p className="text-ink-meta">Connect the office WhatsApp to send bills and balances from here. A message goes only when you press Send.</p>}
         {status && (
           <div className="mt-4">
-            {status.state === "off" ? <Button onClick={() => ask("POST", "/connect")}><Icon name="message" className="size-4" />Connect WhatsApp</Button> : <button type="button" onClick={() => ask("POST", "/disconnect")} className={secondaryClass}>{status.state === "ready" ? "Disconnect" : "Stop"}</button>}
+            {status.state === "off" ? <Button onClick={() => ask("POST", "/connect")}><Icon name="message" className="size-4" />Connect WhatsApp</Button> : <button type="button" onClick={() => ask("POST", "/disconnect")} className={secondaryClass}>{connected ? "Disconnect" : "Stop"}</button>}
           </div>
         )}
       </div>

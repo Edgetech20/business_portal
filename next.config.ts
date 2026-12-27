@@ -9,6 +9,8 @@ const website = [{ type: "host" as const, value: "(?!admin\\.|localhost$|[\\d.]+
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // The first WhatsApp message waits for Chrome to open, which can pass the usual 30 seconds
+  experimental: { proxyTimeout: 120_000 },
   turbopack: { root: __dirname },
   redirects: async () => [{ source: "/", has: portal, destination: "/login", permanent: false }],
   rewrites: async () => ({

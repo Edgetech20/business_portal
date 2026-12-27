@@ -45,6 +45,7 @@ export type FieldProps = { id: string; name: string; error?: string; onChange: (
 type FormProps = {
   title: string;
   submitLabel: string;
+  savingLabel?: string;
   /** May throw: the message is shown and the form stays open. */
   onSubmit: (values: FormValues) => FormErrors | Promise<FormErrors>;
   onClose: () => void;
@@ -54,7 +55,7 @@ type FormProps = {
   children: (field: (name: string) => FieldProps) => ReactNode;
 };
 
-export function FormDialog({ title, submitLabel, onSubmit, onClose, aside, children }: FormProps) {
+export function FormDialog({ title, submitLabel, savingLabel = "Saving", onSubmit, onClose, aside, children }: FormProps) {
   const [errors, setErrors] = useState<FormErrors>({});
   const [failed, setFailed] = useState("");
   const [saving, setSaving] = useState(false);
@@ -97,7 +98,7 @@ export function FormDialog({ title, submitLabel, onSubmit, onClose, aside, child
           <div role="alert">{failed && <p className={`mx-5 mb-4 sm:mx-6 ${FAILED}`}>{failed}</p>}</div>
           <div className={`${FOOTER} items-center`}>
             <button type="button" onClick={close} className={secondaryClass}>Cancel</button>
-            <Button type="submit" loading={saving} loadingLabel="Saving">{submitLabel}</Button>
+            <Button type="submit" loading={saving} loadingLabel={savingLabel}>{submitLabel}</Button>
           </div>
         </form>
       )}

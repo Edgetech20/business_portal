@@ -24,6 +24,7 @@ export function NotifyButton({ contact, message, notify, row }: { contact: Trade
           <FormDialog
             title="Notify on WhatsApp"
             submitLabel="Send message"
+            savingLabel="Sending"
             onSubmit={async ({ text }): Promise<FormErrors> => {
               if (!text.trim()) return { text: "Write a message." };
               await send("POST", "/whatsapp/send", { contactId: contact.id, text });
