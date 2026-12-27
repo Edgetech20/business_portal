@@ -4,9 +4,8 @@ import { ending, nextStep, readBooking, readDocument, readStep, stepBack, whyNot
 import { text } from "../../../modules/transport/contact.ts";
 import { today, tripMoney, tripRef, type Trip } from "../../../modules/transport/ledger/ledger.ts";
 import { find, hasErrors, Refused, toDate, type Call, type Routes } from "../http.ts";
+import { FILES } from "./files.ts";
 
-/** Tests set FILES_DIR, so they cannot touch real files. */
-export const FILES = process.env.FILES_DIR ?? resolve(import.meta.dirname, "../../files");
 const orNull = (day: string) => (day ? toDate(day) : null);
 const progress = ({ status, started, delivered }: Pick<Trip, "status" | "started" | "delivered">) => ({ status, started: orNull(started), delivered: orNull(delivered) });
 

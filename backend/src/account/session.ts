@@ -12,10 +12,11 @@ const WAIT = 15 * 60 * 1000;
 
 /** Only this hash is saved, so a copy of the database cannot be used to log in. */
 const sealed = (token: string) => createHash("sha256").update(token).digest("hex");
-const readToken = (request: IncomingMessage) => request.headers.cookie?.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([0-9a-f]{64})(?:;|$)`))?.[1];
+type Asker = Pick<IncomingMessage, "headers">;
+const readToken = (request: Asker) => request.headers.cookie?.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([0-9a-f]{64})(?:;|$)`))?.[1];
 
 /** Scripts cannot read it, and other websites cannot send it. */
-function cookie(request: IncomingMessage, token: string, seconds: number) {
+function cookie(request: Asker, token: string, seconds: number) {
   const secure = request.headers["x-forwarded-proto"]?.toString().startsWith("https") ? "; Secure" : "";
   return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${secure}`;
 }
@@ -23,7 +24,7 @@ function cookie(request: IncomingMessage, token: string, seconds: number) {
 export type Person = { id: number; role: Role; session: string };
 
 /** The person logged in on this browser. Refuses everyone else. */
-export async function whoIs(prisma: PrismaClient, request: IncomingMessage): Promise<Person> {
+export async function whoIs(prisma: PrismaClient, request: Asker): Promise<Person> {
   const token = readToken(request);
   const session = token && (await prisma.session.findUnique({ where: { id: sealed(token) }, include: { user: { select: { id: true, role: true, active: true } } } }));
   if (!session || session.expiresAt <= new Date() || !session.user.active) throw new Refused(401, "Log in to continue.");
@@ -56,7 +57,7 @@ export async function logIn(prisma: PrismaClient, request: IncomingMessage, form
   return { home: ROLES[user.role as User["role"]].home, cookie: cookie(request, token, HOURS * 3600) };
 }
 
-export async function logOut(prisma: PrismaClient, request: IncomingMessage) {
+export async function logOut(prisma: PrismaClient, request: Asker) {
   const token = readToken(request);
   if (token) await prisma.session.deleteMany({ where: { id: sealed(token) } });
   return cookie(request, "", 0);

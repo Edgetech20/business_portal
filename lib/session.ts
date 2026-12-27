@@ -1,19 +1,35 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { canOpen, ROLES, type Account, type Business, type User } from "@/modules/account/user";
+import { logOut, whoIs } from "@/backend/src/account/session";
+import { readAccount } from "@/backend/src/account/users";
+import { Refused } from "@/backend/src/http";
+import { database } from "@/backend/src/running";
+import { canOpen, ROLES, type Business, type User } from "@/modules/account/user";
 
-const API = `http://127.0.0.1:${process.env.API_PORT || 4000}/api`;
-/** Passes the visitor's cookies on to the backend. For server code only. */
-export const askBackend = async (path: string, method = "GET") => fetch(API + path, { method, cache: "no-store", headers: { cookie: (await cookies()).toString() } }).catch(() => null);
+const asRequest = async () => ({ headers: { cookie: (await cookies()).toString() } });
 
-/** The person logged in, null when nobody is, or undefined when the backend cannot be reached. */
+/** The person logged in, null when nobody is, or undefined when the database cannot be reached. */
 export async function currentUser(): Promise<User | null | undefined> {
-  const response = await askBackend("/account");
-  if (response?.status === 401) return null;
-  return response?.ok ? ((await response.json()) as Account).me : undefined;
+  const request = await asRequest();
+  const db = database();
+  if (!db) return undefined;
+  try {
+    return (await readAccount(db, (await whoIs(db, request)).id)).me;
+  } catch (error) {
+    if (error instanceof Refused) return null;
+    console.error(error);
+    return undefined;
+  }
 }
 
-/** Sends visitors to the login, and staff to their own business. With no backend the page opens without any records. */
+/** Ends this browser's login in the database. */
+export async function endSession() {
+  const request = await asRequest();
+  const db = database();
+  if (db) await logOut(db, request).catch(console.error);
+}
+
+/** Sends visitors to the login, and staff to their own business. With no database the page opens without any records. */
 export async function requireUser(business?: Business) {
   const user = await currentUser();
   if (user === null) redirect("/login");

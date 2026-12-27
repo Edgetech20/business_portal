@@ -21,7 +21,7 @@ type Props = { module: BusinessModule; initiallyCollapsed: boolean; date: string
 /** Full-height sidebar with the top bar beside it. Below lg the sidebar becomes a slide-in menu. */
 export function ModuleFrame({ module, initiallyCollapsed, date, children }: Props) {
   const router = useRouter();
-  const slug = usePathname().split("/")[2];
+  const slug = (usePathname() ?? "").split("/")[2];
   const [collapsed, setCollapsed] = useState(initiallyCollapsed);
   const me = useAccount().records?.me;
   const mine = accountScreens(me);

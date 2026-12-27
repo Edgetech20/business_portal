@@ -7,7 +7,7 @@ export type Point = [number, number];
 /** Main roads between towns. Nodes are where roads meet, or a town's nearest point. */
 type Roads = { nodes: Point[]; edges: { a: number; b: number; km: number; minutes: number; line: Point[] }[]; at: number[][] };
 
-const FILE = resolve(import.meta.dirname, "../../data/roads.json");
+const FILE = resolve(process.cwd(), "backend/data/roads.json");
 /** A town further than this from any main road, such as one on an island, has no route. */
 const REACH = 25;
 

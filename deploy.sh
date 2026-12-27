@@ -9,7 +9,7 @@ REPO=git@github.com:Edgetech20/business_portal.git
 BRANCH=main
 APP=joyguru                      # the Linux user it runs as
 ROOT=/opt/joy-guru               # code: releases/<commit>, and current pointing to the live one
-DATA=/var/lib/joy-guru           # uploaded documents and the WhatsApp login. Never touched by an update
+DATA=/var/lib/joy-guru           # uploaded documents. Never touched by an update
 BACKUPS=/var/backups/joy-guru
 CONF=/etc/joy-guru               # config: the answers given below. env: the database password
 AUTO_RUN=; [[ ${1:-} == --auto ]] && AUTO_RUN=1
@@ -17,7 +17,7 @@ AUTO_RUN=; [[ ${1:-} == --auto ]] && AUTO_RUN=1
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 warn() { printf '\033[33mNote: %s\033[0m\n' "$*"; }
 die() { printf '\033[31mStopped: %s\033[0m\n' "$*" >&2; exit 1; }
-as_app() { runuser -u "$APP" -- env HOME="$DATA" PUPPETEER_SKIP_DOWNLOAD=1 NEXT_TELEMETRY_DISABLED=1 "$@"; }
+as_app() { runuser -u "$APP" -- env HOME="$DATA" NEXT_TELEMETRY_DISABLED=1 "$@"; }
 can_ask() { [[ -z $AUTO_RUN && -t 0 ]]; }
 
 # Writes a file from stdin. Succeeds only when that changed it.
@@ -46,14 +46,6 @@ packages() {
     echo "deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" >/etc/apt/sources.list.d/nodesource.list
     apt-get update -q
     apt-get install -yq nodejs
-  fi
-  if ! command -v google-chrome-stable >/dev/null; then
-    say "Installing Google Chrome, which WhatsApp needs"
-    local folder; folder=$(mktemp -d)
-    chmod 755 "$folder"
-    curl -fsSL -o "$folder/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-    apt-get install -yq "$folder/chrome.deb"
-    rm -rf "$folder"
   fi
 }
 
@@ -136,7 +128,7 @@ server() {
   fi
 
   id "$APP" >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin "$APP"
-  install -d -m 750 -o "$APP" -g "$APP" "$DATA" "$DATA/files" "$DATA/whatsapp"
+  install -d -m 750 -o "$APP" -g "$APP" "$DATA" "$DATA/files"
   install -d -o "$APP" -g "$APP" "$ROOT/releases"
   install -d -m 700 "$BACKUPS"
 }
@@ -163,10 +155,7 @@ GRANT ALL ON joy_guru.* TO 'joy_guru'@'127.0.0.1';
 SQL
     put "$CONF/env" 640 <<ENV
 DATABASE_URL="mysql://joy_guru:$password@127.0.0.1:3306/joy_guru"
-API_PORT=4000
 FILES_DIR=$DATA/files
-WHATSAPP_DIR=$DATA/whatsapp
-CHROME_PATH=/usr/bin/google-chrome-stable
 ENV
   fi
   chgrp "$APP" "$CONF/env"
@@ -175,7 +164,7 @@ ENV
 services() {
   put /usr/local/sbin/joy-guru-backup 755 <<BACKUP || true
 #!/usr/bin/env bash
-# Copies the database and the uploaded documents, and keeps 14 days. The WhatsApp login is left out on purpose.
+# Copies the database and the uploaded documents, and keeps 14 days.
 set -euo pipefail
 umask 077
 cd $BACKUPS
@@ -203,8 +192,6 @@ Environment=NODE_ENV=production HOME=$DATA
 ExecStart=/usr/bin/node scripts/run.mjs start -H 127.0.0.1 -p 3000
 Restart=always
 RestartSec=5
-# If memory runs out and Chrome is closed, the portal stays up
-OOMPolicy=continue
 
 [Install]
 WantedBy=multi-user.target
@@ -254,7 +241,7 @@ UNIT
   systemctl enable -q --now joy-guru-backup.timer
 }
 
-# Backend and frontend both answer. The backend starts only after the database is up to date.
+# The screens and the API both answer. They start only after the database is up to date.
 healthy() {
   local tries
   for ((tries = 0; tries < 60; tries++)); do
@@ -375,8 +362,6 @@ server {
   proxy_set_header Host \$host;
   proxy_set_header X-Forwarded-For \$remote_addr;
   proxy_set_header X-Forwarded-Proto \$scheme;
-  # The first WhatsApp message waits for Chrome to open
-  proxy_read_timeout 130s;
   location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }
   location / { proxy_pass http://127.0.0.1:3000; }
   location = /api/session { limit_req zone=login burst=15 nodelay; proxy_pass http://127.0.0.1:3000; }

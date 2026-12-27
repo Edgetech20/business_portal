@@ -7,7 +7,7 @@
 web
 
 ## Stack
-Frontend: Next.js (App Router), TypeScript, Tailwind CSS. Backend: Node, MySQL (XAMPP on the development computer) with Prisma 7. Later: server-side PDF, Linux VPS (2 vCPU, 8 GB RAM).
+Frontend: Next.js (App Router), TypeScript, Tailwind CSS. Backend: Node, MySQL (XAMPP on the development computer) with Prisma 7. Hosting: Hostinger web hosting (HOSTINGER.md), or an Ubuntu VPS (deploy.sh). Later: server-side PDF.
 
 ## Users
 Office staff and the owner of two businesses in Burdwan, West Bengal. Roles: SUPER_ADMIN, TRANSPORT_STAFF, TRADING_STAFF.
@@ -32,7 +32,9 @@ Joy Guru Trading buys cement from suppliers and sells it to direct customers, su
 - Entries are reversed, never silently deleted.
 - Both businesses are saved in MySQL through the API. Trading's tables start with `trade_`.
 - A wrong Trading bill is cancelled, never deleted, so its number stays used.
-- WhatsApp messages go through whatsapp-web.js, linked by scanning a code in Trading's Settings. Nothing is sent until someone reads the message and presses Send. It needs Google Chrome on the server, or `CHROME_PATH`. The login is kept in `backend/whatsapp`; treat that folder like a password.
+- WhatsApp messages open in the staff member's own WhatsApp with the text typed in, and they press send there. The portal cannot tell whether it was sent.
+- The API runs inside Next.js (`pages/api/[...path].ts`), so there is one program and one port.
+- `npm run set-password` needs a command line. On web hosting, the first owner's password comes from `FIRST_PASSWORD`. See HOSTINGER.md.
 - Passwords are saved as salted scrypt hashes. A login lasts 12 hours in an HttpOnly cookie, and the database keeps only a hash of it. Five wrong passwords lock that account's login for 15 minutes. The backend checks the login and role on every request.
 - `npm run set-password`, run on the server computer, gives the first owner a new random password; add `-- <username>` for someone else.
 - Use HTTPS before the portal is opened outside the office. Over plain HTTP, passwords can be read on the network.

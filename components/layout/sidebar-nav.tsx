@@ -15,7 +15,7 @@ type Props = {
 };
 
 export function SidebarNav({ module, collapsed = false, onToggle, onNavigate }: Props) {
-  const pathname = usePathname();
+  const pathname = (usePathname() ?? "");
   const name = useAccount().records?.me.name ?? "";
   return (
     <div className="flex h-full flex-col" onClick={onNavigate}>
