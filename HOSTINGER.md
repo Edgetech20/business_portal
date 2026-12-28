@@ -15,13 +15,14 @@ The tables are made and updated by the app when it starts.
 
 ## 2. The website, `domain.com`
 
-Add it as another website from the same repository, with the same settings but **no** database and no variables. It needs none, and then holds nothing private.
+Add it as another website from the same repository, with the same settings but **no** database, so it holds nothing private. Add one environment variable, `PORTAL_URL`, with the portal's address: `https://admin.domain.com`. The website reads its texts and pictures from there, and a change made in the portal shows within a minute.
 
 ## 3. Check before real records go in
 
 - Runtime logs of the portal say `Uploaded documents are kept in /home/.../domains/admin.domain.com/joy-guru-files`. If the folder has `hbuilds` or `public_html` in it, stop: updates would delete documents. Set `FILES_DIR` to a folder outside both.
 - Upload a document, press Redeploy, and open the document again. Hostinger support does not promise that this folder survives, so do this before trusting it, and again after any change of plan.
 - Plan a load on the website. The road must show.
+- Change a text under Website in the portal. It must show on `domain.com` within a minute.
 - `domain.com/login` must say not found.
 
 Hostinger's temporary address counts as a website, so the portal opens only on an address that starts with `admin.`.

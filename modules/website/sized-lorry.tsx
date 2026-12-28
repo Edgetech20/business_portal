@@ -1,4 +1,4 @@
-import type { SIZES } from "./enquiry";
+import type { Size } from "./content";
 
 const LONG: Record<number, number> = { 6: 190, 10: 250, 12: 300, 14: 335, 16: 370, 18: 430 };
 /** Where the wheels are, from the front. The front ones have two tyres, the others four. */
@@ -11,7 +11,7 @@ const wheelsOf = (tyres: number) => {
 };
 
 /** An open lorry that grows with the weight, loaded as full as it would be. */
-export function SizedLorry({ size, tonnes }: { size: (typeof SIZES)[number]; tonnes: number }) {
+export function SizedLorry({ size, tonnes }: { size: Size; tonnes: number }) {
   const long = LONG[size.tyres];
   const back = 480 - long;
   const wheels = wheelsOf(size.tyres);

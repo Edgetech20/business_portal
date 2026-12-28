@@ -36,11 +36,18 @@ export const TITLES: Record<string, Record<string, string>> = {
     "PUT /profile": "Own profile changed", "PUT /profile/password": "Own password changed",
     "POST /users": "User added", "PUT /users/:id": "User changed", "DELETE /users/:id": "User deleted",
   },
+  website: {
+    "PUT /texts": "Website texts changed",
+    "POST /questions": "Website question added", "PUT /questions/:id": "Website question changed", "POST /questions/:id/move": "Website question moved", "DELETE /questions/:id": "Website question deleted",
+    "POST /sections": "Website section added", "PUT /sections/:id": "Website section changed", "POST /sections/:id/move": "Website section moved", "DELETE /sections/:id": "Website section deleted",
+  },
 };
 
 type Row = Record<string, unknown> & { id: number };
 type Lists = Record<string, unknown>;
 const text = (value: unknown) => String(value ?? "");
+
+const SINGLE: Record<string, string> = { business: "Business details", texts: "Website" };
 
 /** What people call a record. */
 function nameOf(area: string, list: string, row: Row) {
@@ -48,7 +55,7 @@ function nameOf(area: string, list: string, row: Row) {
   if (list === "bills") return billRef(row as unknown as Parameters<typeof billRef>[0]);
   if (list === "payments") return area === "trading" ? receiptRef(row.id) : paymentRef(row.id);
   if (list === "rates") return `${row.tyres} tyres, ${row.tonnes} tonnes`;
-  return text(row.name || row.category || row.type);
+  return text(row.name || row.category || row.title || row.question || row.type);
 }
 
 /** The record at this address, for a save that changed nothing in it. */
@@ -87,7 +94,7 @@ export function compare(area: string, before: Lists, after: Lists): { record: st
       if (JSON.stringify(was) === JSON.stringify(is)) continue;
       const keys = [...new Set([...Object.keys(is ?? {}), ...Object.keys(was ?? {})])].filter((key) => key !== "id" && JSON.stringify(was?.[key]) !== JSON.stringify(is?.[key]));
       const details = keys.map((key): Detail => [labelOf(key), short(show(key, was?.[key], before)), short(show(key, is?.[key], after))]).filter(([, from, to]) => from !== to);
-      found.push({ name: list === "business" ? "Business details" : nameOf(area, list, (is ?? was)!), details });
+      found.push({ name: SINGLE[list] ?? nameOf(area, list, (is ?? was)!), details });
     }
   }
   const names = [...new Set(found.map(({ name }) => name))];

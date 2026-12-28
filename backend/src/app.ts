@@ -17,6 +17,7 @@ import { findRoute } from "./transport/roads.ts";
 import { readTrading } from "./trading/lists.ts";
 import { trading } from "./trading/trading.ts";
 import { whatsapp } from "./trading/whatsapp.ts";
+import { readImage, readSite, website } from "./website/website.ts";
 
 /** One part of the API: what it sends when asked, and the changes it takes. */
 type Part = { read: (db: Prisma.TransactionClient, id: number) => Promise<unknown>; run: (route: string, call: Omit<Parameters<Routes[string]>[0], "lists">, id: number) => Promise<{ reply: Reply; before: object; after: object }> | undefined };
@@ -31,13 +32,15 @@ const part = <Records extends object>(read: (db: Prisma.TransactionClient, id: n
 const PARTS: Record<string, Part> = {
   transport: part(readLists, { ...contacts, ...bookings, ...money }),
   trading: part(readTrading, trading),
+  website: part(readSite, website),
   account: { ...part(readAccount, account), read: async (db, id) => visibleTo(await readAccount(db, id)) },
 };
-const AREAS: Record<string, string> = { transport: "Transport", trading: "Trader", account: "Account" };
+const AREAS: Record<string, string> = { transport: "Transport", trading: "Trader", account: "Account", website: "Website" };
 const MAX_BODY = 15 * 1024 * 1024; // a 10 MB file as base64
 const MAX_TEXT = 500;
-/** Invoice terms, with their formatting. */
-const MAX_TERMS = 10_000;
+/** Texts that hold formatting. */
+const LONG = ["terms", "text"];
+const MAX_LONG = 10_000;
 
 /** What the database refused, in words a person can act on. */
 const DATABASE: Record<string, [number, string]> = {
@@ -53,7 +56,7 @@ function readForm(body: Record<string, unknown>) {
   const form: Record<string, string> = {};
   for (const [key, value] of Object.entries(body)) {
     if (typeof value !== "string" || key === "data") continue;
-    if (value.length > (key === "terms" ? MAX_TERMS : MAX_TEXT)) throw new Refused(400, "One of the entries is too long.");
+    if (value.length > (LONG.includes(key) ? MAX_LONG : MAX_TEXT)) throw new Refused(400, "One of the entries is too long.");
     form[key] = value;
   }
   return form;
@@ -149,6 +152,15 @@ export function createApp(prisma: PrismaClient) {
       }
       // Open to everyone: the website's load planner uses it too
       if (name === "route" && !path && request.method === "GET") return send(200, { route: findRoute(searchParams.get("from") ?? "", searchParams.get("to") ?? "") });
+      // The website itself, for anyone. The public site has no database and reads it from here
+      if (name === "site" && !path && request.method === "GET") return send(200, await readSite(prisma));
+      const picture = name === "site" && request.method === "GET" && path?.match(/^\/image\/(\d{1,9})$/);
+      if (picture) {
+        const { bytes, type } = await readImage(prisma, Number(picture[1]));
+        // Its address changes with the picture, so it can be kept
+        response.writeHead(200, { "content-type": type, "x-content-type-options": "nosniff", "cache-control": "public, max-age=31536000, immutable" });
+        return response.end(bytes);
+      }
       const person = await whoIs(prisma, request);
       entry = { request, user: person, area: AREAS[name ?? ""] };
       if (name === "logs" && !path && request.method === "GET") {
@@ -159,6 +171,7 @@ export function createApp(prisma: PrismaClient) {
       const business = ({ transport: "Transport", trading: "Trader" } as const)[name];
       if (business && !canOpen(person as Pick<User, "role"> as User, business)) throw new Refused(403, `Your role cannot open ${business}.`);
       if (name === "trading" && path?.match(/^\/whatsapp(\/|$)/)) return send(200, await message(path.slice("/whatsapp".length), request, person));
+      if (name === "website" && person.role !== "SUPER_ADMIN") throw new Refused(403, "Only the owner can change the website.");
       const found = PARTS[name];
       const file = name === "transport" && path?.match(/^\/documents\/(\d+)\/file$/);
 

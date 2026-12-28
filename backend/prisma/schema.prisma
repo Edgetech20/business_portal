@@ -346,3 +346,36 @@ model Log {
   @@index([at])
   @@map("logs")
 }
+
+/// Only the website texts that were changed. The rest are in modules/website/content.ts.
+model WebsiteText {
+  name  String @id @db.VarChar(30)
+  value String @db.VarChar(300)
+
+  @@map("website_texts")
+}
+
+model WebsiteQuestion {
+  id       Int    @id @default(autoincrement())
+  place    Int
+  question String @db.VarChar(150)
+  answer   String @db.VarChar(500)
+
+  @@map("website_questions")
+}
+
+/// A section the owner added to the website.
+model WebsiteSection {
+  id    Int    @id @default(autoincrement())
+  place Int
+  title String @db.VarChar(100)
+  /// Formatted text.
+  text  String @db.Text
+  /// Changes with each new picture, so browsers fetch it again. Empty without one.
+  image String @db.VarChar(20)
+  /// The picture in words.
+  alt   String @db.VarChar(200)
+  bytes Bytes? @db.MediumBlob
+
+  @@map("website_sections")
+}

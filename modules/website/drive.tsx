@@ -6,24 +6,26 @@ import { Barrier, DaySky, Distance, NightSky, Strip } from "@/components/brand/r
 import { Truck } from "@/components/brand/truck";
 import { Icon } from "@/components/ui/icon";
 import { isNight } from "@/lib/night";
+import type { Texts } from "./content";
 import { Goods, Place } from "./scenery";
 import { TownField } from "./town-field";
 
-const STOPS = [
-  { name: "Yard" },
-  { name: "Loading", title: "It comes to your gate", text: "We book a lorry of the right size from a transporter and send it to your pickup point." },
-  { name: "On the road", title: "Day or night, it keeps moving", text: "A small load can share the lorry with others. Each one keeps its own pickup and its own drop." },
-  { name: "Delivered", title: "Unloaded where you said", text: "You pay the freight straight to the transporter. Our brokerage comes from them, not from you." },
+const stopsOf = (texts: Texts) => [
+  { name: texts.startName },
+  { name: texts.loadingName, title: texts.loadingTitle, text: texts.loadingText },
+  { name: texts.roadName, title: texts.roadTitle, text: texts.roadText },
+  { name: texts.deliveredName, title: texts.deliveredTitle, text: texts.deliveredText },
 ];
-const LAST = STOPS.length - 1;
+const LAST = 3;
 const TILE = 1200; // the strips and the dashes repeat after this many pixels, or a part of it
 /** Heights and widths shared by the things that stand on the road. */
 const PLACE = "absolute bottom-0 h-[min(44vw,30svh)] w-[92vw] lg:h-[min(24vw,48svh)] lg:w-[min(52vw,104svh)]";
 
-type Props = { startsNight: boolean; from: string; to: string; setFrom: (town: string) => void; setTo: (town: string) => void; onPlan: () => void };
+type Props = { texts: Texts; startsNight: boolean; from: string; to: string; setFrom: (town: string) => void; setTo: (town: string) => void; onPlan: () => void };
 
 /** The top of the website: scrolling drives the lorry from the yard to the customer. */
-export function Drive({ startsNight, from, to, setFrom, setTo, onPlan }: Props) {
+export function Drive({ texts, startsNight, from, to, setFrom, setTo, onPlan }: Props) {
+  const stops = stopsOf(texts);
   const track = useRef<HTMLElement>(null);
   const scene = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ stop: 0, loaded: false, dropped: false });
@@ -110,16 +112,16 @@ export function Drive({ startsNight, from, to, setFrom, setTo, onPlan }: Props) 
         <div className="relative mx-auto h-full max-w-[84rem] px-5 pt-[min(7svh,4rem)] sm:px-8 lg:px-12">
           <div className="relative lg:max-w-[42rem]">
             <div className={shown(0)} inert={at.stop !== 0}>
-              <h1 className={heading}>Tell us the load. We bring the lorry.</h1>
-              <p className={words}>Joy Guru Transport in Burdwan finds and books the right lorry for your goods and your route.</p>
+              <h1 className={heading}>{texts.homeTitle}</h1>
+              <p className={words}>{texts.homeText}</p>
               <form onSubmit={plan} className="mt-6 grid max-w-[36rem] grid-cols-2 gap-2 rounded-media bg-canvas p-2 shadow-[0_12px_32px_rgb(20_36_58/0.16)] sm:grid-cols-[1fr_1fr_auto] sm:items-end lg:mt-8">
                 <TownField id="start-from" label="From" value={from} onValue={setFrom} plain />
                 <TownField id="start-to" label="To" value={to} onValue={setTo} plain />
-                <button className="col-span-2 flex h-12 items-center justify-center rounded-control bg-primary px-6 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-primary-deep active:bg-navy sm:col-span-1 sm:h-14">Plan this load</button>
+                <button className="col-span-2 flex h-12 items-center justify-center rounded-control bg-primary px-6 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-primary-deep active:bg-navy sm:col-span-1 sm:h-14">{texts.homeButton}</button>
               </form>
             </div>
-            {STOPS.map(({ title, text }, stop) => title && (
-              <div key={title} className={shown(stop)}>
+            {stops.map(({ title, text }, stop) => title && (
+              <div key={stop} className={shown(stop)}>
                 <h2 className={heading}>{title}</h2>
                 <p className={words}>{text}</p>
               </div>
@@ -129,14 +131,14 @@ export function Drive({ startsNight, from, to, setFrom, setTo, onPlan }: Props) 
 
         {/* Milestones along the road */}
         <ol className="absolute right-12 bottom-4 hidden gap-1 rounded-control bg-ink-body p-1 lg:flex">
-          {STOPS.map(({ name }, stop) => (
-            <li key={name}>
+          {stops.map(({ name }, stop) => (
+            <li key={stop}>
               <button type="button" onClick={() => goTo(stop)} aria-current={at.stop === stop ? "step" : undefined} className="h-10 rounded-[5px] px-4 text-sm font-medium text-white/75 transition-colors hover:text-white focus-visible:outline-white aria-[current=step]:bg-[#ffc93c] aria-[current=step]:text-ink">{name}</button>
             </li>
           ))}
         </ol>
         <p className={`absolute right-4 bottom-5.5 flex items-center gap-1 text-sm font-medium text-white transition-opacity duration-300 lg:right-auto lg:bottom-1 lg:left-12 ${at.stop ? "opacity-0" : ""}`} aria-hidden="true">
-          Scroll to drive <Icon name="down" className="size-4" />
+          {texts.scrollHint} <Icon name="down" className="size-4" />
         </p>
       </div>
     </section>

@@ -5,6 +5,7 @@ import { Field, inputClass } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { code, type Errors } from "@/modules/transport/contact";
 import { formatVehicle, TYRE_OPTIONS } from "@/modules/transport/transporters/transporter";
+import type { Texts } from "./content";
 import { readLorry, whatsapp } from "./enquiry";
 import { sendClass } from "./planner";
 import { TownField } from "./town-field";
@@ -64,7 +65,7 @@ function Back({ number, honks }: { number: string; honks: number }) {
 }
 
 /** For people with lorries: their number goes on the lorry, and their details to WhatsApp. */
-export function Owners() {
+export function Owners({ texts }: { texts: Texts }) {
   const [form, setForm] = useState({ number: "", tyres: "", town: "" });
   const [errors, setErrors] = useState<Errors>({});
   const [honks, setHonks] = useState(0);
@@ -72,11 +73,11 @@ export function Owners() {
 
   function send(event: FormEvent) {
     event.preventDefault();
-    const lorry = readLorry(form);
+    const lorry = readLorry(form, texts);
     setErrors(lorry.errors);
     const wrong = Object.keys(lorry.errors)[0];
     if (wrong) document.getElementById(`lorry-${wrong}`)?.focus();
-    else open(whatsapp(lorry.message), "_blank", "noopener");
+    else open(whatsapp(lorry.message, texts.phone), "_blank", "noopener");
   }
 
   return (
@@ -84,11 +85,11 @@ export function Owners() {
       <div className="mx-auto grid max-w-[84rem] items-center gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:gap-20 lg:px-12 lg:py-24">
         <div className="mx-auto w-full max-w-[21rem] text-center lg:max-w-[30rem]">
           <Back number={formatVehicle(code(form, "number")).slice(0, 14) || "WB 41 A 1234"} honks={honks} />
-          <button type="button" onClick={() => { setHonks((count) => count + 1); sound(); }} className="mt-6 h-11 rounded-control bg-[#ffc93c] px-6 text-[0.9375rem] font-semibold text-ink transition-colors hover:bg-[#ffd76b] focus-visible:outline-white">Sound the horn</button>
+          <button type="button" onClick={() => { setHonks((count) => count + 1); sound(); }} className="mt-6 h-11 rounded-control bg-[#ffc93c] px-6 text-[0.9375rem] font-semibold text-ink transition-colors hover:bg-[#ffd76b] focus-visible:outline-white">{texts.hornButton}</button>
         </div>
         <form onSubmit={send} onChange={() => setErrors({})} noValidate className="[&_label]:text-white [&_p.text-danger]:text-[#ffaba3]">
-          <h2 className="text-[clamp(2rem,3.6vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.03em] text-balance text-white">Own a lorry? Carry our loads.</h2>
-          <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-white/80">Brokerage is one fixed amount for the trip, set by the size of the lorry. The freight comes to you straight from the company.</p>
+          <h2 className="text-[clamp(2rem,3.6vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.03em] text-balance text-white">{texts.ownersTitle}</h2>
+          <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-white/80">{texts.ownersText}</p>
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <Field id="lorry-number" label="Lorry number" placeholder="WB 41 A 1234" value={form.number} onChange={(event) => set("number")(event.target.value)} error={errors.number} maxLength={16} autoComplete="off" autoCapitalize="characters" className="h-12! text-base! uppercase placeholder:normal-case" />
@@ -102,7 +103,7 @@ export function Owners() {
             </div>
             <TownField id="lorry-town" label="Stands in" value={form.town} onValue={set("town")} error={errors.town} />
           </div>
-          <button className={`${sendClass} mt-7 w-full focus-visible:outline-white`}><Icon name="message" className="size-5" />Send my lorry on WhatsApp</button>
+          <button className={`${sendClass} mt-7 w-full focus-visible:outline-white`}><Icon name="message" className="size-5" />{texts.ownersButton}</button>
         </form>
       </div>
     </section>

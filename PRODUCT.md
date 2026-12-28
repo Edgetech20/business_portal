@@ -45,7 +45,9 @@ Joy Guru Trader buys cement from suppliers and sells it to direct customers, sub
 - One public page, for Transport only. Trader is never mentioned on it. It speaks to companies with a load and to lorry owners.
 - `domain.com` is the website and `admin.domain.com` is the portal: one app, told apart by the address in `next.config.ts`. On the website's domain, portal pages and the portal's API are not found. On localhost or a plain IP address both open. The web server in front must pass the original `Host` header on.
 - Enquiries open the visitor's own WhatsApp with the message typed in. Nothing is saved.
-- The phone number, email and address are in `modules/website/enquiry.ts` (`OFFICE`). The email is still empty, and the address is only the town.
+- The Owner edits it on `/portal/website`: every text, the contact details, the lorry sizes, the questions, and extra sections with a picture. Saving puts it on the website at once. The drawings are not editable. The original wording is in `modules/website/content.ts`, and is used for whatever was not changed.
+- The public site on Hostinger has no database. It reads the content from the portal's open `/api/site`, at the address in `PORTAL_URL`, and keeps its last copy when the portal is down.
+- The email is still empty, and the address is only the town.
 
 ## Running
 Start MySQL in XAMPP, then `npm run dev`. It updates the database's tables, then starts the backend (port 4000) and the frontend (port 3000) together. `npm run db:seed` fills an empty database with sample records. After changing `schema.prisma`, run `npm run db:migrate`. Settings are in `backend/.env`.

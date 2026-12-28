@@ -5,7 +5,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Field } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import type { Errors } from "@/modules/transport/contact";
-import { HEAVIEST, readLoad, sizeFor, whatsapp } from "./enquiry";
+import { sizesOf, type Texts } from "./content";
+import { readLoad, sizeFor, whatsapp } from "./enquiry";
 import { SizedLorry } from "./sized-lorry";
 import { TownField } from "./town-field";
 
@@ -13,14 +14,16 @@ const RouteMap = dynamic(() => import("@/modules/transport/bookings/map/route-ma
 
 export const sendClass = "inline-flex h-13 items-center justify-center gap-2.5 rounded-control bg-[#157347] px-6 text-base font-semibold text-white transition-colors hover:bg-[#0f5c38] active:bg-[#0b472b]";
 
-type Props = { from: string; to: string; setFrom: (town: string) => void; setTo: (town: string) => void };
+type Props = { texts: Texts; from: string; to: string; setFrom: (town: string) => void; setTo: (town: string) => void };
 
 /** A load, drawn on the map and as a lorry while it is typed, and sent on WhatsApp. */
-export function Planner({ from, to, setFrom, setTo }: Props) {
+export function Planner({ texts, from, to, setFrom, setTo }: Props) {
   const [material, setMaterial] = useState("");
-  const [tonnes, setTonnes] = useState(12);
+  const sizes = sizesOf(texts);
+  const heaviest = sizes.at(-1)!.tonnes;
+  const [tonnes, setTonnes] = useState(Math.min(12, heaviest));
   const [errors, setErrors] = useState<Errors>({});
-  const size = sizeFor(tonnes);
+  const size = sizeFor(tonnes, sizes);
 
   // The map is large, so it is fetched only when it is about to be seen
   const map = useRef<HTMLDivElement>(null);
@@ -40,24 +43,24 @@ export function Planner({ from, to, setFrom, setTo }: Props) {
 
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const load = readLoad({ from, to, material, tonnes: String(tonnes) });
+    const load = readLoad({ from, to, material, tonnes: String(tonnes) }, texts);
     setErrors(load.errors);
     const wrong = Object.keys(load.errors)[0];
     if (wrong) document.getElementById(`load-${wrong}`)?.focus();
-    else open(whatsapp(load.message), "_blank", "noopener");
+    else open(whatsapp(load.message, texts.phone), "_blank", "noopener");
   }
 
   return (
     <section id="plan" className="scroll-mt-16 bg-canvas">
       <div className="mx-auto grid max-w-[84rem] gap-10 px-5 py-16 sm:px-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:gap-14 lg:px-12 lg:py-16">
         <form onSubmit={send} onChange={() => setErrors({})} noValidate>
-          <h2 className="text-[clamp(2rem,3.6vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.03em] text-balance">Plan your load</h2>
-          <p className="mt-3 max-w-[40ch] text-base leading-relaxed text-ink-list">Fill it in and send it to us on WhatsApp. We find the lorry and reply.</p>
+          <h2 className="text-[clamp(2rem,3.6vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.03em] text-balance">{texts.planTitle}</h2>
+          <p className="mt-3 max-w-[40ch] text-base leading-relaxed text-ink-list">{texts.planText}</p>
           <div className="mt-8 grid grid-cols-2 gap-4">
             <TownField id="load-from" label="From" value={from} onValue={setFrom} error={errors.from} />
             <TownField id="load-to" label="To" value={to} onValue={setTo} error={errors.to} />
             <div className="col-span-2">
-              <Field id="load-material" label="Material" placeholder="Rice, steel, tiles, machinery" value={material} onChange={(event) => setMaterial(event.target.value)} error={errors.material} maxLength={80} autoComplete="off" className="h-12! text-base!" />
+              <Field id="load-material" label="Material" placeholder={texts.materialHint} value={material} onChange={(event) => setMaterial(event.target.value)} error={errors.material} maxLength={80} autoComplete="off" className="h-12! text-base!" />
             </div>
           </div>
           <div className="mt-6">
@@ -65,11 +68,11 @@ export function Planner({ from, to, setFrom, setTo }: Props) {
               <label htmlFor="load-tonnes" className="text-cell font-medium">Weight</label>
               <output htmlFor="load-tonnes" className="text-2xl font-bold tracking-tight tabular-nums">{tonnes} {tonnes === 1 ? "tonne" : "tonnes"}</output>
             </div>
-            <input id="load-tonnes" type="range" min={1} max={HEAVIEST} value={tonnes} onChange={(event) => setTonnes(Number(event.target.value))} aria-valuetext={`${tonnes} tonnes, ${size.tyres}-tyre lorry`} className="mt-2 h-8 w-full" />
+            <input id="load-tonnes" type="range" min={1} max={heaviest} value={tonnes} onChange={(event) => setTonnes(Number(event.target.value))} aria-valuetext={`${tonnes} tonnes, ${size.tyres}-tyre lorry`} className="mt-2 h-8 w-full" />
           </div>
           <SizedLorry size={size} tonnes={tonnes} />
           <p className="mt-3 text-base text-ink-list"><strong className="font-semibold text-ink">{size.tyres}-tyre lorry</strong>, carries up to about {size.tonnes} tonnes</p>
-          <button className={`${sendClass} mt-7 w-full`}><Icon name="message" className="size-5" />Send on WhatsApp</button>
+          <button className={`${sendClass} mt-7 w-full`}><Icon name="message" className="size-5" />{texts.planButton}</button>
         </form>
         <div ref={map} className="h-[26rem] overflow-hidden rounded-media bg-steel-1 lg:sticky lg:top-24 lg:h-[min(44rem,calc(100svh-10rem))]">
           {near && <RouteMap routes={[{ ...towns, loadAt: "Pickup", unloadAt: "Drop" }]} unknownTown="Type the nearest large town to see the road." scrolls />}

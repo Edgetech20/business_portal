@@ -9,6 +9,7 @@ import { after, before, test } from "node:test";
 import type { Lists } from "../../modules/transport/lists.ts";
 import type { Lists as TradeLists } from "../../modules/trading/lists.ts";
 import { TITLES, type Logs } from "../../modules/logs/log.ts";
+import { ORIGINAL, type Site } from "../../modules/website/content.ts";
 import { billMoney } from "../../modules/trading/payments/payment.ts";
 import { account, today, tripMoney } from "../../modules/transport/ledger/ledger.ts";
 
@@ -351,7 +352,7 @@ test("requests that are not from the screens are refused", async () => {
 test("logins, changes, messages and errors are logged, for the owner only", async () => {
   const logs = async (as = cookie) => fetch(new URL(`/api/logs?from=${today()}&to=${today()}`, base), { headers: { cookie: as } });
   const last = async (count = 1) => ((await (await logs()).json()) as Logs).logs.slice(0, count);
-  const routes = { transport: { ...(await import("./transport/contacts.ts")).contacts, ...(await import("./transport/bookings.ts")).bookings, ...(await import("./transport/money.ts")).money }, trading: (await import("./trading/trading.ts")).trading, account: accountRoutes };
+  const routes = { transport: { ...(await import("./transport/contacts.ts")).contacts, ...(await import("./transport/bookings.ts")).bookings, ...(await import("./transport/money.ts")).money }, trading: (await import("./trading/trading.ts")).trading, account: accountRoutes, website: (await import("./website/website.ts")).website };
   for (const [area, all] of Object.entries(routes)) assert.deepEqual(Object.keys(TITLES[area]).sort(), Object.keys(all).sort(), area);
 
   const { id } = await send("POST", "/parties", { name: "Log Party", phone: "9876543210", city: "Burdwan" });
@@ -388,6 +389,43 @@ test("logins, changes, messages and errors are logged, for the owner only", asyn
   const all = JSON.stringify(await last(2000));
   for (const secret of ["first secret", "other secret", "wrong secret", "typed secret", "scrypt"]) assert.ok(!all.includes(secret), secret);
   assert.deepEqual([(await logs("")).status, (await ask(new URL("/api/logs?from=x&to=y", base))).status, (await send("DELETE", "/api/logs")).status], [401, 400, 404]);
+});
+
+test("the owner changes the website, and anyone can read it", async () => {
+  await prisma.websiteText.deleteMany();
+  await prisma.websiteSection.deleteMany();
+  const W = "/api/website";
+  const site = async (): Promise<Site> => (await fetch(new URL("/api/site", base))).json();
+  assert.deepEqual((await site()).texts, ORIGINAL.texts);
+  const questions = (await site()).questions.length;
+  const contact = { group: "contact", phone: "+91 98765 43210", email: "office@example.com", address: "G T Road, Burdwan" };
+  assert.deepEqual((await send("PUT", `${W}/texts`, { ...contact, email: "x" })).bad, ["email"]);
+  assert.equal((await send("PUT", `${W}/texts`, contact)).status, 200);
+  assert.deepEqual([(await site()).texts.phone, (await site()).texts.address, (await site()).texts.homeTitle], ["9876543210", "G T Road, Burdwan", ORIGINAL.texts.homeTitle]);
+
+  const { id } = await send("POST", `${W}/questions`, { question: "Do you load on Sundays?", answer: "Yes." });
+  assert.equal((await site()).questions.at(-1)!.id, id);
+  await send("POST", `${W}/questions/${id}/move`, { to: "up" });
+  assert.equal((await site()).questions.at(-2)!.id, id);
+  await send("DELETE", `${W}/questions/${id}`);
+  assert.equal((await site()).questions.length, questions);
+
+  const png = Buffer.from("89504e470d0a1a0a0000", "hex");
+  assert.deepEqual((await send("POST", `${W}/sections`, { title: "About us", text: "<p>Hi</p>", alt: "", data: Buffer.from("<svg onload=x>").toString("base64") })).bad, ["picture"]);
+  const section = await send("POST", `${W}/sections`, { title: "About us", text: "<p onclick=x>Since <b>1998</b></p>".repeat(30), alt: "Our yard", data: png.toString("base64") });
+  const [saved] = (await site()).sections;
+  assert.ok(saved.image && saved.text.startsWith("<p>Since <b>1998</b></p>"));
+  const picture = await fetch(new URL(`/api/site/image/${section.id}`, base));
+  assert.deepEqual([picture.status, picture.headers.get("content-type"), Buffer.from(await picture.arrayBuffer()).equals(png)], [200, "image/png", true]);
+  await send("PUT", `${W}/sections/${section.id}`, { title: "About us", text: "<p>Hi</p>", alt: "" });
+  assert.equal((await site()).sections[0].image, saved.image); // kept unless changed
+  await send("PUT", `${W}/sections/${section.id}`, { title: "About us", text: "<p>Hi</p>", alt: "", noPicture: "yes" });
+  assert.deepEqual([(await site()).sections[0].image, (await fetch(new URL(`/api/site/image/${section.id}`, base))).status], ["", 404]);
+
+  await send("POST", "/api/account/users", { name: "Web", username: "web", email: "web@example.com", role: "TRANSPORT_STAFF", password: "web's pass", again: "web's pass" });
+  const staff = await logIn("web", "web's pass");
+  for (const [method, path] of [["GET", W], ["PUT", `${W}/texts`], ["DELETE", `${W}/sections/${section.id}`]]) assert.equal((await fetch(new URL(path, base), { method, headers: { cookie: staff.cookie, "content-type": "application/json" }, ...(method !== "GET" && { body: "{}" }) })).status, 403, path);
+  assert.equal((await fetch(new URL(W, base))).status, 401);
 });
 
 test("the WhatsApp login comes back from the database exactly as it was", async () => {
