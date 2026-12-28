@@ -38,7 +38,7 @@ In phpMyAdmin, empty the `password` of that owner in the `users` table, set `FIR
 
 Baileys is not WhatsApp's own, and WhatsApp can block the number. Use a spare one, never the main number or the one on the website.
 
-1. On the portal, log in as the owner and open Trading > Settings.
+1. On the portal, log in as the owner and open Trader > Settings > WhatsApp.
 2. Press Connect WhatsApp and scan the code with the spare phone.
 3. Send only to your own phones for a week or two.
 4. After a Redeploy, send again without scanning. The login is kept in the database.

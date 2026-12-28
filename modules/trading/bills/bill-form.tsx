@@ -86,11 +86,11 @@ export function BillForm({ kind, bill, onSaved, onClose }: { kind: Kind; bill?: 
                 <SelectField {...pick("contactId")} label={sale ? "Customer" : "Supplier"} options={[["", contactOptions.length ? `Choose a ${who}` : `Add a ${who} first`], ...contactOptions]} />
                 {money && (money.due > 0 || money.advance > 0) && <p className="mt-1.5 text-helper text-ink-meta">{money.due ? `${rupees(money.due)} pending now` : `${rupees(money.advance)} in advance`}</p>}
               </div>
-              <SelectField {...pick("gst")} label="GST" options={[["no", "Without GST"], ["yes", "With GST"]]} />
+              {(business.gstOn || bill?.gst) && <SelectField {...pick("gst")} label="GST" options={[["no", "Without GST"], ["yes", "With GST"]]} />}
               <Field {...live("date")} label={sale ? "Invoice date" : "Bill date"} type="date" max={today()} />
-              <Field {...live("due")} label="Payment due by (optional)" type="date" min={typed.date} />
-              {!sale && <Field {...live("number")} label="Supplier's bill number (optional)" maxLength={40} />}
-              <Field {...live("vehicle")} label="Vehicle number (optional)" maxLength={16} className="uppercase" />
+              <Field {...live("due")} label="Payment due by" type="date" min={typed.date} />
+              {!sale && <Field {...live("number")} label="Supplier's bill number" maxLength={40} />}
+              <Field {...live("vehicle")} label="Vehicle number" maxLength={16} className="uppercase" />
             </Group>
             <Group icon="product" title="Products" className="">
               {items.map((line, i) => {
@@ -114,14 +114,14 @@ export function BillForm({ kind, bill, onSaved, onClose }: { kind: Kind; bill?: 
               {items.length < MAX_ITEMS && <div><button type="button" onClick={() => setItems((now) => [...now, { key: Math.max(...now.map(({ key }) => key)) + 1, productId: "", bags: "", rate: "" }])} className={secondaryClass}><Icon name="plus" className="size-4" />Add another product</button></div>}
             </Group>
             <Group icon="expense" title="Other details" className="sm:grid-cols-2">
-              <Field {...live("freight")} label="Freight and loading in ₹ (optional)" inputMode="numeric" maxLength={10} />
-              <Field {...live("note")} label="Note (optional)" maxLength={200} />
+              <Field {...live("freight")} label="Freight and loading in ₹" inputMode="numeric" maxLength={10} />
+              <Field {...live("note")} label="Note" maxLength={200} />
             </Group>
             {!bill && (
               <Group icon="rupee" title={sale ? "Received now" : "Paid now"} className="sm:grid-cols-3">
-                <Field {...field("paid")} label="Amount in ₹ (optional)" inputMode="numeric" maxLength={14} hint={money?.due ? "Older bills are cleared first." : "Leave empty for full credit."} />
+                <Field {...field("paid")} label="Amount in ₹" inputMode="numeric" maxLength={14} hint={money?.due ? "Older bills are cleared first." : "Leave empty for full credit."} />
                 <SelectField {...field("mode")} label="Paid by" options={MODES.map((mode) => [mode, mode])} />
-                <Field {...field("reference")} label="Reference (optional)" maxLength={40} />
+                <Field {...field("reference")} label="Reference" maxLength={40} />
               </Group>
             )}
           </>

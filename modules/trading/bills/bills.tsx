@@ -5,23 +5,26 @@ import { useState } from "react";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { Button, secondaryClass } from "@/components/ui/button";
 import { Badge, DataTable, type Column } from "@/components/ui/data-table";
-import { ConfirmDialog } from "@/components/ui/dialog";
+import { ConfirmDialog, Dialog, Facts } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
+import { Panel } from "@/components/ui/panel";
 import { useToast } from "@/components/ui/toast";
 import { rupees } from "@/lib/format";
+import { formatPhone } from "../../transport/contact";
 import { today } from "../../transport/ledger/ledger";
 import { shortDate, TwoLines } from "../../transport/ledger/ledger-page";
+import { formatVehicle } from "../../transport/transporters/transporter";
 import { CUSTOMER_TYPES } from "../contacts/contact";
 import type { Kind } from "../lists";
 import { Missing } from "../missing";
-import { billMoney, type BillMoney, type State } from "../payments/payment";
-import { PaymentForm } from "../payments/payment-form";
+import { billMoney, paymentsOn, receiptRef, settle, type BillMoney, type State } from "../payments/payment";
+import { PaymentForm, ReverseButton } from "../payments/payment-form";
 import { useTrading } from "../store";
 import { billMessage } from "../whatsapp/messages";
 import { NotifyButton } from "../whatsapp/notify";
-import { bagsOf, billRef } from "./bill";
+import { bagsOf, billRef, metricTons, totals, type Item } from "./bill";
 import { BillForm } from "./bill-form";
-import { Invoice } from "./invoice";
+import { Invoice, summaryOf, two } from "./invoice";
 
 const STATES: Record<State, "ok" | "info" | "wait" | "danger" | "neutral"> = { Paid: "ok", "Part paid": "info", Pending: "wait", Overdue: "danger", Cancelled: "neutral" };
 export const BillBadge = ({ state }: { state: State }) => <Badge tone={STATES[state]}>{state}</Badge>;
@@ -99,39 +102,154 @@ export function BillList({ kind }: { kind: Kind }) {
   );
 }
 
-/** One bill as it prints, with its payment status and what can be done with it. */
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 864e5);
+
+/** One bill: its details and the payments on it. The invoice itself shows only when editing and in print. */
 export function BillPage({ kind, id }: { kind: Kind; id: number }) {
   const lists = useTrading();
   const { bills, contacts, payments, business } = lists;
-  const [open, setOpen] = useState<"edit" | "cancel" | "pay" | null>(null);
+  const [open, setOpen] = useState<"edit" | "cancel" | "pay" | "history" | null>(null);
   const [toast, notify] = useToast();
   const words = WORDS[kind];
   const bill = billMoney(bills, contacts, payments, today()).find((one) => one.id === id && one.kind === kind);
   if (!bill) return <Missing what={words.noun[0]} href={words.href} all={words.title} icon={words.icon} />;
   const contact = contacts.find((one) => one.id === bill.contactId)!;
+  const { lines } = totals(bill);
+  const account = settle(contact, bills, payments);
+  const bags = bagsOf(bill);
+  const late = bill.due ? daysBetween(bill.due, today()) : 0;
+  const days = (count: number) => `${count} ${count === 1 ? "day" : "days"}`;
+  const figures: [label: string, value: string, detail: string, tone?: string][] = [
+    [kind === "sale" ? "Invoice value" : "Bill value", rupees(bill.total), bill.gst ? "Including GST" : "Without GST"],
+    [words.paid, rupees(bill.paid), bill.total ? `${Math.floor((bill.paid / bill.total) * 100)}% of the bill` : ""],
+    ["Pending", rupees(bill.pending), bill.cancelled ? "Bill cancelled" : bill.pending ? `${days(daysBetween(bill.date, today()))} since billing` : "Nothing left to pay", bill.pending ? "text-wait" : undefined],
+    ["Payment due", bill.due ? shortDate(bill.due) : "No date set", !bill.due || !bill.pending ? "" : late > 0 ? `${days(late)} overdue` : late ? `In ${days(-late)}` : "Today", bill.state === "Overdue" ? "text-danger" : undefined],
+    ["Quantity", `${bags.toLocaleString("en-IN")} bags`, `${metricTons(bags)} MT, 50 kg bags`],
+  ];
   const close = () => setOpen(null);
 
   return (
     <>
       <div className="print:hidden">
         <Breadcrumb parent={words.title} href={words.href} current={billRef(bill)} />
-        <div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-media bg-canvas px-5 py-4 shadow-card">
-          <h2 className="text-section">{billRef(bill)}</h2>
-          <BillBadge state={bill.state} />
-          <Link href={`${words.people}/${contact.id}`} className="text-body text-primary-deep hover:underline">{contact.name}</Link>
-          <div className="ml-auto flex flex-wrap gap-2.5">
-            {!bill.cancelled && <button type="button" onClick={() => setOpen("cancel")} className={`${secondaryClass} text-danger!`}><Icon name="cancel" className="size-4" />Cancel {kind}</button>}
-            {!bill.cancelled && <button type="button" onClick={() => setOpen("edit")} className={secondaryClass}><Icon name="edit" className="size-4" />Edit</button>}
-            <button type="button" onClick={() => window.print()} className={secondaryClass}><Icon name="print" className="size-4" />Print</button>
-            {!bill.cancelled && <NotifyButton contact={contact} message={() => billMessage(bill, contact, lists, today())} notify={notify} />}
-            {bill.pending > 0 && <Button onClick={() => setOpen("pay")}><Icon name="rupee" className="size-4" />Record payment</Button>}
+        <section className="mb-4 overflow-clip rounded-media bg-canvas shadow-card">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-media bg-band-blue text-primary"><Icon name={words.icon} className="size-5" /></span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5"><h2 className="text-section">{billRef(bill)}</h2><BillBadge state={bill.state} /></div>
+              <p className="text-cell text-ink-meta">{kind === "purchase" ? "Purchase bill" : bill.gst ? "Tax invoice" : "Invoice without GST"}, {shortDate(bill.date)}</p>
+            </div>
+            <div className="ml-auto flex flex-wrap gap-2.5">
+              {!bill.cancelled && <button type="button" onClick={() => setOpen("cancel")} className={`${secondaryClass} text-danger!`}><Icon name="cancel" className="size-4" />Cancel {kind}</button>}
+              <button type="button" onClick={() => window.print()} className={secondaryClass}><Icon name="print" className="size-4" />Print {kind === "sale" ? "invoice" : "bill"}</button>
+              {!bill.cancelled && <NotifyButton contact={contact} message={() => billMessage(bill, contact, lists, today())} notify={notify} />}
+              {!bill.cancelled && <button type="button" onClick={() => setOpen("edit")} className={secondaryClass}><Icon name="edit" className="size-4" />Edit</button>}
+            </div>
           </div>
+          {/* Each figure draws its own top and left line. The first of each row is cut off by the edge */}
+          <dl className="-mb-px -ml-px grid grid-cols-2 border-t border-line sm:grid-cols-3 xl:grid-cols-5">
+            {figures.map(([label, value, detail, tone]) => (
+              <div key={label} className="border-b border-l border-line px-5 py-3.5 max-sm:last:col-span-2">
+                <dt className="text-helper text-ink-meta">{label}</dt>
+                <dd className={`mt-0.5 text-section tabular-nums ${tone ?? "text-ink"}`}>{value}<span className="block text-helper font-normal text-ink-meta">{detail}</span></dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        {kind === "sale" && !business.address && !business.phone && !business.gstin && <p className="mb-4 rounded-control bg-wait-soft px-4 py-3 text-cell text-wait">Your address, phone and GSTIN are not on the printed invoice yet. <Link href="/trading/settings" className="font-semibold underline">Add them in Settings</Link></p>}
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className="min-w-0 space-y-4">
+            <div className="grid gap-4 md:grid-cols-2">
+              <Panel title={kind === "sale" ? "Bill to" : "Bill from"}>
+                <div className="border-t border-line p-5">
+                  <Link href={`${words.people}/${contact.id}`} className="text-body font-semibold text-primary-deep hover:underline">{contact.name}</Link>
+                  <p className="mb-4 text-cell text-ink-meta">{[contact.type, contact.address, contact.city].filter(Boolean).join(", ")}</p>
+                  <Facts facts={[["Contact person", contact.contact], ["Phone", formatPhone(contact.phone)], ["GSTIN", contact.gstin], [account.advance ? "In advance" : kind === "sale" ? "Total they owe" : "Total we owe", rupees(account.advance || account.due)]]} />
+                </div>
+              </Panel>
+              <Panel title={kind === "sale" ? "Dispatch" : "Delivery"}>
+                <div className="border-t border-line p-5">
+                  <Facts
+                    facts={[
+                      ["Vehicle number", bill.vehicle && formatVehicle(bill.vehicle)],
+                      ["Load", `${bags.toLocaleString("en-IN")} bags, ${metricTons(bags)} MT`],
+                      ["Freight and loading", bill.freight ? rupees(bill.freight) : ""],
+                      ...(bill.gst ? [["Supply", bill.igst ? "Other state, IGST" : "Within state, CGST and SGST"] as [string, string]] : []),
+                      ...(kind === "purchase" ? [["Supplier's bill", bill.number] as [string, string]] : []),
+                      ["Note", bill.note],
+                    ]}
+                  />
+                </div>
+              </Panel>
+            </div>
+            <DataTable
+              title="Products"
+              noun={["product", "products"]}
+              icon="product"
+              rows={bill.items.map((item, i) => ({ ...item, id: i + 1, amount: lines[i] }))}
+              columns={[
+                { label: "Product", cell: ({ name }) => <span title={name}>{name}</span>, value: ({ name }) => name },
+                ...(bill.gst ? [{ label: "HSN", cell: ({ hsn }: Item) => hsn || "–", value: ({ hsn }: Item) => hsn }] : []),
+                { label: "Bags", cell: ({ bags }) => bags.toLocaleString("en-IN"), value: ({ bags }) => bags, right: true },
+                { label: "Weight in MT", cell: ({ bags }) => metricTons(bags), value: ({ bags }) => metricTons(bags), right: true },
+                { label: "Rate per bag", cell: ({ rate }) => `₹${two.format(rate)}`, value: ({ rate }) => rate, right: true },
+                ...(bill.gst ? [{ label: "GST", cell: ({ gst }: Item) => `${gst}%`, value: ({ gst }: Item) => gst, right: true }] : []),
+                { label: "Amount", cell: ({ amount }) => <span className="font-semibold text-ink">₹{two.format(amount)}</span>, value: ({ amount }) => amount, right: true },
+              ]}
+              name={({ name }) => name}
+              emptyHint=""
+            />
+          </div>
+          <Panel title="Payment">
+            <div className="border-t border-line p-5">
+              <dl className="space-y-2 text-cell tabular-nums">
+                <div className="flex justify-between gap-3"><dt className="text-ink-meta">Goods</dt><dd className="text-ink">₹{two.format(lines.reduce((sum, line) => sum + line, 0))}</dd></div>
+                {summaryOf(bill).map(([label, value]) => <div key={label} className="flex justify-between gap-3"><dt className="text-ink-meta">{label}</dt><dd className="text-ink">{value.startsWith("-") ? `-₹${value.slice(1)}` : `₹${value}`}</dd></div>)}
+                <div className="flex justify-between gap-3 border-t border-line pt-2.5 text-body font-semibold text-ink"><dt>Total</dt><dd>{rupees(bill.total)}</dd></div>
+                {!bill.cancelled && (
+                  <>
+                    <div className="flex justify-between gap-3"><dt className="text-ink-meta">{words.paid}</dt><dd className="font-medium text-ok">{rupees(bill.paid)}</dd></div>
+                    <div className="flex justify-between gap-3 font-semibold"><dt className="text-ink">Pending</dt><dd className={bill.pending ? "text-wait" : "text-ink"}>{rupees(bill.pending)}</dd></div>
+                  </>
+                )}
+              </dl>
+              {!bill.cancelled && (
+                <div className="mt-5 grid gap-2.5">
+                  {bill.pending > 0 && <Button onClick={() => setOpen("pay")}><Icon name="rupee" className="size-4" />Record payment</Button>}
+                  <button type="button" onClick={() => setOpen("history")} className={secondaryClass}><Icon name="ledger" className="size-4" />Payment history</button>
+                </div>
+              )}
+            </div>
+          </Panel>
         </div>
-        {kind === "sale" && !business.name && <p className="mb-4 rounded-control bg-wait-soft px-4 py-3 text-cell text-wait">Your address, phone and GSTIN are not on this invoice yet. <Link href="/trading/settings" className="font-semibold underline">Add them in Settings</Link></p>}
       </div>
-      <div className="mx-auto max-w-4xl rounded-media bg-canvas p-5 shadow-card sm:p-9 print:max-w-none print:p-0 print:shadow-none"><Invoice bill={bill} contact={contact} business={business} money={bill} /></div>
+      <div className="hidden print:block"><Invoice bill={bill} contact={contact} business={business} money={bill} /></div>
       {open === "edit" && <BillForm kind={kind} bill={bill} onSaved={notify} onClose={close} />}
       {open === "cancel" && <CancelBill bill={bill} onDone={notify} onClose={close} />}
+      {open === "history" && (
+        <Dialog title={`Payment history, ${billRef(bill)}`} size="wide" onClose={close}>
+          {(shut) => (
+            <div className="overflow-y-auto">
+              <DataTable
+                noun={["payment", "payments"]}
+                icon="rupee"
+                rows={paymentsOn(bill, contact, bills, payments)}
+                columns={[
+                  { label: "Payment", cell: ({ id }) => receiptRef(id), value: ({ id }) => receiptRef(id) },
+                  { label: "Date", cell: ({ payment }) => shortDate(payment.date), value: ({ payment }) => payment.date },
+                  { label: "Paid by", cell: ({ payment: { mode, reference } }) => (reference ? <TwoLines top={mode} below={reference} /> : mode), value: ({ payment }) => payment.mode },
+                  { label: "Payment amount", cell: ({ payment }) => rupees(payment.amount), value: ({ payment }) => payment.amount, right: true },
+                  { label: "Used on this bill", cell: ({ used }) => <span className="font-semibold text-ink">{rupees(used)}</span>, value: ({ used }) => used, right: true },
+                  { label: "Pending after", cell: ({ left }) => rupees(left), value: ({ left }) => left, right: true },
+                ]}
+                name={({ id }) => receiptRef(id)}
+                emptyHint="Payments clear the oldest bills first."
+                action={({ payment }) => <ReverseButton payment={payment} onSaved={(message) => { notify(message); shut(); }} />}
+              />
+            </div>
+          )}
+        </Dialog>
+      )}
       {open === "pay" && <PaymentForm contact={contact} onSaved={notify} onClose={close} />}
       {toast}
     </>

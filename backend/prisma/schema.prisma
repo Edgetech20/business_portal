@@ -11,15 +11,15 @@ datasource db {
 }
 
 model Party {
-  id       Int       @id @default(autoincrement())
-  name     String    @unique @db.VarChar(100)
-  contact  String    @db.VarChar(60)
-  phone    String    @db.VarChar(10)
-  city     String    @db.VarChar(60)
-  address  String    @db.VarChar(200)
-  gstin    String    @db.VarChar(15)
-  active   Boolean
-  loads    Load[]
+  id      Int     @id @default(autoincrement())
+  name    String  @unique @db.VarChar(100)
+  contact String  @db.VarChar(60)
+  phone   String  @db.VarChar(10)
+  city    String  @db.VarChar(60)
+  address String  @db.VarChar(200)
+  gstin   String  @db.VarChar(15)
+  active  Boolean
+  loads   Load[]
 
   @@map("parties")
 }
@@ -124,20 +124,20 @@ model Load {
 
 /// Brokerage received from a transporter. Never changed or removed, only reversed.
 model Payment {
-  id            Int          @id @default(autoincrement())
-  date          DateTime     @db.Date
+  id            Int         @id @default(autoincrement())
+  date          DateTime    @db.Date
   transporterId Int
-  transporter   Transporter  @relation(fields: [transporterId], references: [id], onDelete: Restrict)
+  transporter   Transporter @relation(fields: [transporterId], references: [id], onDelete: Restrict)
   /// Empty when it is for the opening balance.
   tripId        Int?
-  trip          Trip?        @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  trip          Trip?       @relation(fields: [tripId], references: [id], onDelete: Restrict)
   amount        Int
-  mode          String       @db.VarChar(20)
-  reference     String       @db.VarChar(40)
-  reversesId    Int?         @unique
-  reverses      Payment?     @relation("Reversal", fields: [reversesId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  reversedBy    Payment?     @relation("Reversal")
-  createdAt     DateTime     @default(now())
+  mode          String      @db.VarChar(20)
+  reference     String      @db.VarChar(40)
+  reversesId    Int?        @unique
+  reverses      Payment?    @relation("Reversal", fields: [reversesId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy    Payment?    @relation("Reversal")
+  createdAt     DateTime    @default(now())
 
   @@map("payments")
 }
@@ -183,7 +183,7 @@ model User {
   active    Boolean
   createdAt DateTime @default(now())
 
-  sessions  Session[]
+  sessions Session[]
 
   @@map("users")
 }
@@ -199,7 +199,7 @@ model Session {
   @@map("sessions")
 }
 
-/// Trading: someone cement is sold to (customer) or bought from (supplier).
+/// Trader: someone cement is sold to (customer) or bought from (supplier).
 model TradeContact {
   id       Int            @id @default(autoincrement())
   /// customer or supplier
@@ -299,16 +299,20 @@ model TradePayment {
 
 /// What is printed on bills. One row, with id 1.
 model TradeBusiness {
-  id      Int    @id
-  name    String @db.VarChar(100)
-  address String @db.VarChar(200)
-  phone   String @db.VarChar(10)
-  gstin   String @db.VarChar(15)
-  bank    String @db.VarChar(100)
-  account String @db.VarChar(20)
-  ifsc    String @db.VarChar(11)
-  upi     String @db.VarChar(100)
-  terms   String @db.VarChar(500)
+  id        Int     @id
+  name      String  @db.VarChar(100)
+  address   String  @db.VarChar(200)
+  phone     String  @db.VarChar(10)
+  gstin     String  @db.VarChar(15)
+  bank      String  @db.VarChar(100)
+  account   String  @db.VarChar(20)
+  ifsc      String  @db.VarChar(11)
+  upi       String  @db.VarChar(100)
+  terms     String  @db.Text
+  /// Off: new bills are made without GST.
+  gstOn     Boolean @default(true)
+  /// Prints our GSTIN on invoices without GST too.
+  showGstin Boolean @default(false)
 
   @@map("trade_business")
 }
@@ -320,4 +324,25 @@ model WhatsappLogin {
   value String @db.MediumText
 
   @@map("whatsapp_login")
+}
+
+/// Who did what, and what went wrong. Only ever added to.
+model Log {
+  id      Int      @id @default(autoincrement())
+  at      DateTime @default(now())
+  /// login, change, whatsapp or error
+  kind    String   @db.VarChar(10)
+  area    String   @db.VarChar(12)
+  /// Not a relation, and `who` keeps the name, so a deleted user's entries stay.
+  userId  Int?
+  who     String   @db.VarChar(60)
+  title   String   @db.VarChar(100)
+  record  String   @db.VarChar(255)
+  /// The network address it came from.
+  address String   @db.VarChar(45)
+  /// A list of [label, before, after], as JSON.
+  details String   @db.MediumText
+
+  @@index([at])
+  @@map("logs")
 }

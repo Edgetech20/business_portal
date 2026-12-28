@@ -13,7 +13,7 @@ Frontend: Next.js (App Router), TypeScript, Tailwind CSS. Backend: Node, MySQL (
 Office staff and the owner of two businesses in Burdwan, West Bengal. Roles: SUPER_ADMIN, TRANSPORT_STAFF, TRADING_STAFF.
 
 ## Product Purpose
-A public website for Joy Guru Transport, and one portal for Joy Guru Transport (truck brokerage) and Joy Guru Trading (buying and selling cement).
+A public website for Joy Guru Transport, and one portal for Joy Guru Transport (truck brokerage) and Joy Guru Trader (buying and selling cement).
 
 Joy Guru Transport is a middleman. A party (a company) gives it a transport order; it books a lorry from a transporter to carry the load, and the transporter pays it brokerage. The freight is settled between the party and the transporter, so the portal does not record it. The brokerage ledger is for Joy Guru's own management. Vehicles and drivers belong to a transporter and are kept inside that transporter's record, not as separate screens.
 
@@ -21,26 +21,28 @@ One lorry can carry up to six loads. Each load has its own party, material, weig
 
 Brokerage is a fixed amount per trip, set by the lorry's tyres and tonne capacity on the Brokerage Rates screen. Staff can change a rate at any time, and can change the amount on a single booking. A booking keeps the amount it was saved with.
 
-Joy Guru Trading buys cement from suppliers and sells it to direct customers, sub dealers and retailers, for cash or on credit. It keeps no stock. GST is switched on or off on each bill. GST sales are numbered GST/26-27/001 and the others INV/26-27/001, from 1 each financial year. A payment is one sum: it clears the opening balance, then the oldest bills, and anything over is an advance. Sales are not linked to purchases, so gross profit is sales less purchases for a period, before GST.
+Joy Guru Trader buys cement from suppliers and sells it to direct customers, sub dealers and retailers, for cash or on credit. It keeps no stock. GST is switched on or off on each bill, and Settings can turn it off for all new bills. GST sales are numbered GST/26-27/001 and the others INV/26-27/001, from 1 each financial year. A payment is one sum: it clears the opening balance, then the oldest bills, and anything over is an advance. Sales are not linked to purchases, so gross profit is sales less purchases for a period, before GST.
 
 ## Capabilities and Constraints
 - Login asks only for email/username and password. The server decides the role and landing page.
 - SUPER_ADMIN lands on the portal selector; TRANSPORT_STAFF on /transport/dashboard; TRADING_STAFF on /trading/purchases.
-- Roles are fixed: Owner (SUPER_ADMIN), Transport staff and Trading staff. Only the Owner sees and manages Users & Roles, in the account menu.
+- Roles are fixed: Owner (SUPER_ADMIN), Transport staff and Trader staff. Only the Owner sees and manages Users & Roles, in the account menu.
 - Staff are locked to their own business, enforced on the server.
 - Password reset is automatic, by emailed link, with no administrator step. The screen exists; sending needs an email service.
 - Entries are reversed, never silently deleted.
-- Both businesses are saved in MySQL through the API. Trading's tables start with `trade_`.
-- A wrong Trading bill is cancelled, never deleted, so its number stays used.
-- WhatsApp is a trial of Baileys, an unofficial library. The owner links one spare number in Trading's Settings, and Send uses it whoever is logged in. WhatsApp can block that number. Without a link, or if it fails, the message opens in the staff member's own WhatsApp. Nothing goes until someone presses Send. The login is kept in the `whatsapp_login` table, so treat a copy of the database like a password.
+- Both businesses are saved in MySQL through the API. Trader's tables start with `trade_`.
+- A wrong Trader bill is cancelled, never deleted, so its number stays used.
+- WhatsApp is a trial of Baileys, an unofficial library. The owner links one spare number in Trader's Settings, and Send uses it whoever is logged in. WhatsApp can block that number. Without a link, or if it fails, the message opens in the staff member's own WhatsApp. Nothing goes until someone presses Send. The login is kept in the `whatsapp_login` table, so treat a copy of the database like a password.
 - The API runs inside Next.js (`pages/api/[...path].ts`), so there is one program and one port.
 - `npm run set-password` needs a command line. On web hosting, the first owner's password comes from `FIRST_PASSWORD`. See HOSTINGER.md.
 - Passwords are saved as salted scrypt hashes. A login lasts 12 hours in an HttpOnly cookie, and the database keeps only a hash of it. Five wrong passwords lock that account's login for 15 minutes. The backend checks the login and role on every request.
 - `npm run set-password`, run on the server computer, gives the first owner a new random password; add `-- <username>` for someone else.
 - Use HTTPS before the portal is opened outside the office. Over plain HTTP, passwords can be read on the network.
 
+- System Logs (`/portal/logs`, Owner only) keeps every login, change with before and after, WhatsApp message and server error in the `logs` table. Changes are saved together with their entry. Nothing in the portal can edit or delete an entry. Passwords are never written there; WhatsApp message texts are.
+
 ## Website
-- One public page, for Transport only. Trading is never mentioned on it. It speaks to companies with a load and to lorry owners.
+- One public page, for Transport only. Trader is never mentioned on it. It speaks to companies with a load and to lorry owners.
 - `domain.com` is the website and `admin.domain.com` is the portal: one app, told apart by the address in `next.config.ts`. On the website's domain, portal pages and the portal's API are not found. On localhost or a plain IP address both open. The web server in front must pass the original `Host` header on.
 - Enquiries open the visitor's own WhatsApp with the message typed in. Nothing is saved.
 - The phone number, email and address are in `modules/website/enquiry.ts` (`OFFICE`). The email is still empty, and the address is only the town.

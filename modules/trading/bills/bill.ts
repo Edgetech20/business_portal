@@ -61,6 +61,8 @@ export function totals({ items, freight, gst, igst }: Pick<Bill, "items" | "frei
 }
 export const totalOf = (bill: Bill) => totals(bill).total;
 export const bagsOf = ({ items }: Pick<Bill, "items">) => items.reduce((sum, { bags }) => sum + bags, 0);
+/** Cement comes in 50 kg bags, so 20 bags are a tonne. */
+export const metricTons = (bags: number) => bags / 20;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** `current` is the bill being edited. */
@@ -90,7 +92,9 @@ export function readBill(form: Record<string, string>, kind: Kind, { contacts, p
   if (!Number.isInteger(bill.freight) || bill.freight < 0 || bill.freight > 1e7) errors.freight = "Enter a whole amount in rupees.";
   if (bill.vehicle && !/^[A-Z0-9]{4,16}$/.test(bill.vehicle)) errors.vehicle = "Enter a valid vehicle number.";
 
-  if (kind === "sale" && bill.gst && !business.gstin) errors.gst = "Add your GSTIN in Settings before making a GST bill.";
+  // A bill that already has GST keeps it
+  if (bill.gst && !business.gstOn && !current?.gst) errors.gst = "GST is turned off in Settings.";
+  else if (kind === "sale" && bill.gst && !business.gstin) errors.gst = "Add your GSTIN in Settings before making a GST bill.";
   if (kind === "purchase" && bill.gst && contact && !contact.gstin) errors.gst = `Add the GSTIN of ${contact.name} first.`;
   // The first two digits of a GSTIN are the state. A customer without one is taken to be in ours
   bill.igst = bill.gst && Boolean(business.gstin && contact?.gstin) && business.gstin.slice(0, 2) !== contact!.gstin.slice(0, 2);

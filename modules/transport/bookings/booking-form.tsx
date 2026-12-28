@@ -117,12 +117,12 @@ export function BookingForm({ trip, onSaved, onClose }: { trip?: Trip; onSaved: 
                     }}
                     options={[["", "Choose a party"], ...pick(parties, ...(trip?.loads ?? []).map(({ partyId }) => partyId))]}
                   />
-                  <Field {...live("material")} label="Material (optional)" maxLength={60} />
-                  <Field {...live("tonnes")} label="Tonnes (optional)" inputMode="decimal" maxLength={6} />
+                  <Field {...live("material")} label="Material" maxLength={60} />
+                  <Field {...live("tonnes")} label="Tonnes" inputMode="decimal" maxLength={6} />
                   <Field {...live("from")} label="Pickup town" maxLength={60} list={`from-towns-${load.key}`} />
                   <Field {...live("to")} label="Drop town" maxLength={60} list={`to-towns-${load.key}`} />
-                  <Field {...live("loadAt")} label="Pickup address (optional)" maxLength={200} />
-                  <Field {...live("unloadAt")} label="Drop address (optional)" maxLength={200} />
+                  <Field {...live("loadAt")} label="Pickup address" maxLength={200} />
+                  <Field {...live("unloadAt")} label="Drop address" maxLength={200} />
                   <Towns id={`from-towns-${load.key}`} typed={load.from} />
                   <Towns id={`to-towns-${load.key}`} typed={load.to} />
                 </Group>
@@ -155,7 +155,7 @@ export function BookingForm({ trip, onSaved, onClose }: { trip?: Trip; onSaved: 
                     brokerageField.onChange();
                     chooseLorry(transporterId, number);
                   }} options={[["", "Choose a vehicle"], ...vehicles]} />
-                  <SelectField key={`d${transporterId}`} {...field("driverId")} label="Driver (optional)" defaultValue={own && trip?.driverId ? String(trip.driverId) : ""} options={[["", "Not known yet"], ...drivers.map(({ id, name }): [string, string] => [String(id), name])]} />
+                  <SelectField key={`d${transporterId}`} {...field("driverId")} label="Driver" defaultValue={own && trip?.driverId ? String(trip.driverId) : ""} options={[["", "Not known yet"], ...drivers.map(({ id, name }): [string, string] => [String(id), name])]} />
                   <Field
                     {...brokerageField}
                     value={brokerage}

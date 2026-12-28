@@ -4,7 +4,7 @@ import type { Lists, TradeContact } from "../lists.ts";
 import { billMoney, receiptRef, settle, type Payment } from "../payments/payment.ts";
 
 const day = (date: string) => formatDate(date, { day: "numeric", month: "short", year: "numeric" });
-const write = (contact: TradeContact, business: Lists["business"], lines: string[]) => [`Hello ${contact.contact || contact.name},`, "", ...lines, "", business.name || "Joy Guru Trading"].join("\n");
+const write = (contact: TradeContact, business: Lists["business"], lines: string[]) => [`Hello ${contact.contact || contact.name},`, "", ...lines, "", business.name || "Joy Guru Trader"].join("\n");
 
 /** What is pending in all, from the reader's side. */
 function balanceLine(contact: TradeContact, { bills, payments }: Lists) {

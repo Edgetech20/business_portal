@@ -20,7 +20,7 @@ function Wheel({ cx }: { cx: number }) {
 }
 
 /** Articulated lorry in Joy Guru livery. Decorative; wheel and body motion is in globals.css. */
-export function Truck({ className = "", line = "TRANSPORT & TRADING", flip }: { className?: string; /** Under the name on the trailer. */ line?: string; /** Faces left, with the lettering still readable. */ flip?: boolean }) {
+export function Truck({ className = "", line = "TRANSPORT & TRADER", flip }: { className?: string; /** Under the name on the trailer. */ line?: string; /** Faces left, with the lettering still readable. */ flip?: boolean }) {
   return (
     <svg viewBox="0 0 950 296" className={`overflow-visible ${flip ? "-scale-x-100" : ""} ${className}`} aria-hidden="true">
       <defs>

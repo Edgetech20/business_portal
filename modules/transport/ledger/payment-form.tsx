@@ -49,7 +49,7 @@ export function PaymentForm({ title, items, onSaved, onClose, children }: FormPr
           <Field {...field("amount")} label="Amount in ₹" inputMode="numeric" maxLength={14} hint={item && `${rupees(item.due)} left`} autoFocus={!children} />
           <Field {...field("date")} label="Date" type="date" defaultValue={today()} max={today()} />
           <SelectField {...field("mode")} label="Paid by" options={MODES.map((mode) => [mode, mode])} />
-          <Field {...field("reference")} label="Reference number (optional)" maxLength={40} />
+          <Field {...field("reference")} label="Reference number" maxLength={40} />
         </>
       )}
     </FormDialog>

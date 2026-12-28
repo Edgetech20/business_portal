@@ -15,7 +15,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
       </header>
       <main className="relative mx-auto grid w-full max-w-[80rem] flex-1 justify-items-center gap-18 px-6 pt-8 pb-52 md:pt-24 lg:pt-8 lg:grid-cols-[minmax(0,1fr)_26rem] lg:px-12 lg:pb-24">
         <div className="hidden w-full lg:block lg:pb-52">
-          <p className="max-w-[17ch] text-display text-ink in-[.night]:text-white">Joy Guru Transport and Trading</p>
+          <p className="max-w-[17ch] text-display text-ink in-[.night]:text-white">Joy Guru Transport and Trader</p>
           <p className="mt-4 max-w-[26ch] text-xl text-ink-list in-[.night]:text-white/80">Brokerage, fleet and cement accounts in one place</p>
         </div>
         {/* One task on the page, so its controls are larger than in the tables and forms inside */}

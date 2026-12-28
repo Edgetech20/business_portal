@@ -39,6 +39,24 @@ export function billMoney(bills: Bill[], contacts: TradeContact[], payments: Pay
   });
 }
 
+/** The payments that went towards one bill, oldest first: how much of each, and what was left to pay after it. Reversed payments are left out, with their reversals. */
+export function paymentsOn(bill: Bill, contact: Pick<TradeContact, "id" | "opening">, bills: Bill[], payments: Payment[]) {
+  const open = settle(contact, bills, []).bills;
+  const at = open.findIndex((one) => one.bill.id === bill.id);
+  if (at < 0) return [];
+  const { total } = open[at];
+  const before = contact.opening + sum(open.slice(0, at), (one) => one.total);
+  let given = 0;
+  let cleared = 0;
+  return payments.filter((one) => one.contactId === contact.id && canReverse(one, payments)).sort(oldest).flatMap((payment) => {
+    given += payment.amount;
+    const now = Math.min(total, Math.max(0, given - before));
+    const used = now - cleared;
+    cleared = now;
+    return used ? [{ id: payment.id, payment, used, left: total - now }] : [];
+  });
+}
+
 export type Entry = { id: number; date: string; title: string; detail: string; billed: number; paid: number; balance: number; bill?: Bill; payment?: Payment };
 /** Every entry for one customer or supplier, oldest first, with the balance after each. */
 export function statement(contact: Pick<TradeContact, "id" | "opening">, bills: Bill[], payments: Payment[]): Entry[] {

@@ -13,8 +13,8 @@ export type TradeContact = Contact & {
 };
 /** Sold and bought by the bag. No stock is kept. `gst` is a percentage. */
 export type Product = { id: number; name: string; hsn: string; gst: number; active: boolean };
-/** Printed on every bill. Everything is empty until it is filled in. */
-export type Business = { name: string; address: string; phone: string; gstin: string; bank: string; account: string; ifsc: string; upi: string; terms: string };
+/** Printed on every bill. Everything is empty until it is filled in. `terms` is formatted text, see cleanRich. `gstOn` allows GST on new bills, and `showGstin` prints our GSTIN on invoices without GST too. */
+export type Business = { name: string; address: string; phone: string; gstin: string; bank: string; account: string; ifsc: string; upi: string; terms: string; gstOn: boolean; showGstin: boolean };
 
-/** Everything the Trading screens work from, as the backend sends it. */
+/** Everything the Trader screens work from, as the backend sends it. */
 export type Lists = { contacts: TradeContact[]; products: Product[]; bills: Bill[]; payments: Payment[]; business: Business };

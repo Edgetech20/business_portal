@@ -45,7 +45,7 @@ export function PaymentForm({ contact: fixed, onSaved, onClose }: { contact?: Tr
             <Field {...field("amount")} label="Amount in ₹" inputMode="numeric" maxLength={14} hint={money && (money.due ? `${rupees(money.due)} pending. The oldest bills are cleared first.` : money.advance ? `Nothing pending, ${rupees(money.advance)} in advance.` : "Nothing pending. This will be an advance.")} autoFocus={Boolean(fixed)} />
             <Field {...field("date")} label="Date" type="date" defaultValue={today()} max={today()} />
             <SelectField {...field("mode")} label="Paid by" options={MODES.map((mode) => [mode, mode])} />
-            <Field {...field("reference")} label="Reference number (optional)" maxLength={40} />
+            <Field {...field("reference")} label="Reference number" maxLength={40} />
           </>
         );
       }}

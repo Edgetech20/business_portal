@@ -44,6 +44,11 @@ const ICONS = {
   cancel: L.Ban,
   up: L.ArrowUp,
   down: L.ArrowDown,
+  bold: L.Bold,
+  italic: L.Italic,
+  underline: L.Underline,
+  bullets: L.List,
+  numbers: L.ListOrdered,
 };
 
 export type IconName = keyof typeof ICONS;

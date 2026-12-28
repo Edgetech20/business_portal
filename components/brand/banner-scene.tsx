@@ -5,7 +5,7 @@ import { Truck } from "./truck";
 
 const STRIP = "origin-bottom-left scale-[0.35] bottom-5";
 
-/** For the dashboard banner: the lorry on the road for Transport, the cement yard for Trading. The scenery is pale because the figures sit on top of it. */
+/** For the dashboard banner: the lorry on the road for Transport, the cement yard for Trader. The scenery is pale because the figures sit on top of it. */
 export function BannerScene({ slug }: { slug: ModuleSlug }) {
   if (slug === "trading") return <CementScene />;
   return (

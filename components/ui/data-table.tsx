@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
-import { findRows, NO_FILTER, toCsv, type Filter } from "@/lib/rows";
+import { findRows, NO_FILTER, pageNumbers, toCsv, type Filter } from "@/lib/rows";
 import { Button, secondaryClass } from "./button";
 import { Icon, type IconName } from "./icon";
 
-const PAGE_SIZE = 10;
+const SIZES = [10, 25, 50, 100];
 const CELL = "px-2.5 first:pl-5 last:pr-5";
 const CONTROL = "h-9.5 rounded-control border border-field bg-canvas text-cell text-ink outline-none transition-colors duration-150 focus:border-primary focus:ring-3 focus:ring-primary/15";
 const ROW_BUTTON = "inline-flex size-9 items-center justify-center rounded-control text-ink-meta transition-colors duration-150";
@@ -81,6 +81,7 @@ export function DataTable<Row extends { id: number }>(props: Props<Row>) {
   const [filter, setFilter] = useState(NO_FILTER);
   const [sort, setSort] = useState(0);
   const [page, setPage] = useState(1);
+  const [size, setSize] = useState(SIZES[0]);
   const [hidden, setHidden] = useState<string[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
   const [seen, setSeen] = useState(added);
@@ -91,14 +92,14 @@ export function DataTable<Row extends { id: number }>(props: Props<Row>) {
     setSeen(added);
     setFilter(NO_FILTER);
     setSort(0);
-    setPage(Math.floor(findRows(rows, NO_FILTER, { compare: columns[0].compare }).findIndex(({ id }) => id === added) / PAGE_SIZE) + 1);
+    setPage(Math.floor(findRows(rows, NO_FILTER, { compare: columns[0].compare }).findIndex(({ id }) => id === added) / size) + 1);
   }
 
   const found = findRows(rows, filter, { ...rules, compare: columns[sort].compare });
-  const pages = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(found.length / size));
   const current = Math.min(page, pages);
-  const start = (current - 1) * PAGE_SIZE;
-  const shown = found.slice(start, start + PAGE_SIZE);
+  const start = (current - 1) * size;
+  const shown = found.slice(start, start + size);
   const picked = found.filter(({ id }) => selected.includes(id));
   const allPicked = shown.length > 0 && shown.every(({ id }) => selected.includes(id));
   const visible = columns.filter(({ label }) => !hidden.includes(label));
@@ -264,12 +265,29 @@ export function DataTable<Row extends { id: number }>(props: Props<Row>) {
 
       {shown.length > 0 && (
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-5 py-2.5 text-cell text-ink-meta">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <p role="status">{start + 1} to {start + shown.length} of {found.length} {found.length === 1 ? one : many}</p>
+          {found.length > SIZES[0] && (
+            <label className="flex items-center gap-2">
+              Rows per page
+              <select value={size} onChange={(event) => { setSize(Number(event.target.value)); setPage(1); }} className={`${CONTROL} px-2`}>
+                {SIZES.map((rows) => <option key={rows} value={rows}>{rows}</option>)}
+              </select>
+            </label>
+          )}
+          </div>
           {pages > 1 && (
-            <div className="flex gap-2">
+            <nav aria-label="Pages" className="flex flex-wrap items-center gap-1.5">
               <button type="button" disabled={current === 1} onClick={() => setPage(current - 1)} className={`${secondaryClass} disabled:opacity-45`}>Previous</button>
+              {pageNumbers(current, pages).map((number, i) =>
+                number ? (
+                  <button key={number} type="button" onClick={() => setPage(number)} aria-label={`Page ${number}`} aria-current={number === current ? "page" : undefined} className={`h-9.5 min-w-9.5 rounded-control px-2 font-medium tabular-nums transition-colors ${number === current ? "bg-primary text-white" : "text-ink-list hover:bg-chrome"}`}>{number}</button>
+                ) : (
+                  <span key={`gap ${i}`} aria-hidden="true" className="px-1">…</span>
+                ),
+              )}
               <button type="button" disabled={current === pages} onClick={() => setPage(current + 1)} className={`${secondaryClass} disabled:opacity-45`}>Next</button>
-            </div>
+            </nav>
           )}
         </div>
       )}

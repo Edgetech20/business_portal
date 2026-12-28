@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inWords, readBill, seriesOf, totals, type Bill } from "./bills/bill.ts";
 import type { Lists, TradeContact } from "./lists.ts";
-import { billMoney, settle, statement } from "./payments/payment.ts";
+import { billMoney, paymentsOn, settle, statement } from "./payments/payment.ts";
 import { report } from "./reports/report.ts";
 import { NO_BUSINESS } from "./settings/business.ts";
 
@@ -29,6 +29,16 @@ test("one payment clears the opening balance, then the oldest bills, and the res
   assert.deepEqual(statement(who, bills, [pay(1, 1, 1700)]).map(({ balance }) => balance), [500, 1500, 3500, 1800]);
 });
 
+test("a bill's payment history adds up to what is paid on it", () => {
+  const who = contact(1, "customer", 500);
+  const bills = [bill(1, 1, "2026-12-10", 20), bill(2, 1, "2026-12-05", 10), bill(3, 1, "2026-12-01", 99, { cancelled: true })];
+  // The second is reversed by the third, and the last is entered late with an earlier date
+  const payments = [pay(1, 1, 1700, "2026-12-20"), pay(2, 1, 900, "2026-12-21"), { ...pay(3, 1, -900, "2026-12-22"), reverses: 2 }, pay(4, 1, 5000, "2026-12-23"), pay(5, 1, 700, "2026-12-19"), pay(6, 2, 800)];
+  const on = (id: number) => paymentsOn(bills[id - 1], who, bills, payments).map(({ id, used, left }) => [id, used, left]);
+  assert.deepEqual([on(1), on(2), on(3)], [[[1, 900, 1100], [4, 1100, 0]], [[5, 200, 800], [1, 800, 0]], []]);
+  for (const { id, paid } of billMoney(bills, [who], payments, "2026-12-26")) assert.equal(on(id).reduce((sum, [, used]) => sum + used, 0), paid);
+});
+
 test("a bill is checked, and keeps its series", () => {
   const lists: Lists = { contacts: [contact(1, "customer", 0, "20AAAAA0000A1Z5"), contact(2, "supplier")], products: [{ id: 1, name: "PPC", hsn: "2523", gst: 18, active: true }], bills: [], payments: [], business: { ...NO_BUSINESS, gstin: "19AAAAA0000A1Z5" } };
   const form = { contactId: "1", date: "2026-12-26", gst: "yes", productId: "1", bags: "1,000", rate: "342.50" };
@@ -39,6 +49,12 @@ test("a bill is checked, and keeps its series", () => {
   assert.deepEqual(Object.keys(read({ date: "2026-03-31" }, { ...bill(1, 1, "2026-12-01", 1), gst: false }).errors), ["gst", "date"]);
   assert.deepEqual([seriesOf(true, "2027-03-31"), seriesOf(false, "2027-04-01")], ["GST/26-27", "INV/27-28"]);
   assert.deepEqual([inWords(0), inWords(125040), inWords(20000019)], ["Zero", "One Lakh Twenty Five Thousand Forty", "Two Crore Nineteen"]);
+});
+
+test("with GST turned off, only a bill that already has it can keep it", () => {
+  const lists: Lists = { contacts: [contact(1, "customer")], products: [{ id: 1, name: "PPC", hsn: "2523", gst: 18, active: true }], bills: [], payments: [], business: { ...NO_BUSINESS, gstin: "19AAAAA0000A1Z5", gstOn: false } };
+  const bad = (gst: string, current?: Bill) => Object.keys(readBill({ contactId: "1", date: "2026-12-26", gst, productId: "1", bags: "1", rate: "300" }, "sale", lists, "2026-12-26", current).errors);
+  assert.deepEqual([bad("no"), bad("yes"), bad("yes", bill(1, 1, "2026-12-26", 1, { gst: true }))], [[], ["gst"], []]);
 });
 
 test("the report leaves out GST and cancelled bills", () => {

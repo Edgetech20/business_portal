@@ -123,7 +123,7 @@ function Godown() {
         <path d="M56 138L246 62L436 138V300H56Z" fill="#fdeccb" />
         <path d="M42 146L246 62L450 146" fill="none" stroke="#d9573f" strokeWidth={14} strokeLinejoin="round" />
         <path d="M82 134H410V174H82Z" fill="#c8502f" />
-        <text x={246} y={162} textAnchor="middle" fontSize={24} fontWeight={700} letterSpacing={1} fill="#ffffff">JOY GURU TRADING</text>
+        <text x={246} y={162} textAnchor="middle" fontSize={24} fontWeight={700} letterSpacing={1} fill="#ffffff">JOY GURU TRADER</text>
         <path d="M108 186H384V300H108Z" fill="#c9a26b" />
         <path d="M116 194H376V300H116Z" fill="#4b3326" />
         {/* Stock inside */}
@@ -150,7 +150,7 @@ function Godown() {
       <g className="yard-lights">
         <path d="M116 194H376V300H116Z" fill="#ffd27a" fillOpacity={0.2} />
         <path d="M82 134H410V174H82Z" fill="#c8502f" />
-        <text x={246} y={162} textAnchor="middle" fontSize={24} fontWeight={700} letterSpacing={1} fill="#ffffff">JOY GURU TRADING</text>
+        <text x={246} y={162} textAnchor="middle" fontSize={24} fontWeight={700} letterSpacing={1} fill="#ffffff">JOY GURU TRADER</text>
         <path d="M448 68H556" stroke="#ffd27a" strokeWidth={4} strokeDasharray="10 7" />
       </g>
     </>

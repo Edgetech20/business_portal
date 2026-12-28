@@ -6,6 +6,8 @@ import type { Prisma, PrismaClient } from "../generated/client.ts";
 import { logIn, logOut, whoIs, type Person } from "./account/session.ts";
 import { account, readAccount } from "./account/users.ts";
 import { Refused, type Reply, type Routes } from "./http.ts";
+import { addLog, note, readLogs, reason, type Entry } from "./logs.ts";
+import { compare, savedAt, TITLES, type Detail } from "../../modules/logs/log.ts";
 import { bookings } from "./transport/bookings.ts";
 import { contacts } from "./transport/contacts.ts";
 import { FILES } from "./transport/files.ts";
@@ -17,18 +19,25 @@ import { trading } from "./trading/trading.ts";
 import { whatsapp } from "./trading/whatsapp.ts";
 
 /** One part of the API: what it sends when asked, and the changes it takes. */
-type Part = { read: (db: Prisma.TransactionClient, id: number) => Promise<unknown>; run: (route: string, call: Omit<Parameters<Routes[string]>[0], "lists">, id: number) => Promise<Reply> | undefined };
-const part = <Records>(read: (db: Prisma.TransactionClient, id: number) => Promise<Records>, routes: Routes<Records>): Part => ({
+type Part = { read: (db: Prisma.TransactionClient, id: number) => Promise<unknown>; run: (route: string, call: Omit<Parameters<Routes[string]>[0], "lists">, id: number) => Promise<{ reply: Reply; before: object; after: object }> | undefined };
+/** Reads everything again after a change, for the log to compare. ponytail: twice the reading. Compare only the records changed when it gets slow. */
+const part = <Records extends object>(read: (db: Prisma.TransactionClient, id: number) => Promise<Records>, routes: Routes<Records>): Part => ({
   read,
-  run: (route, call, id) => (Object.hasOwn(routes, route) ? read(call.db, id).then((lists) => routes[route]({ ...call, lists })) : undefined),
+  run: (route, call, id) => (Object.hasOwn(routes, route) ? read(call.db, id).then(async (before) => {
+    const reply = await routes[route]({ ...call, lists: before });
+    return { reply, before, after: "errors" in reply ? before : await read(call.db, id) };
+  }) : undefined),
 });
 const PARTS: Record<string, Part> = {
   transport: part(readLists, { ...contacts, ...bookings, ...money }),
   trading: part(readTrading, trading),
   account: { ...part(readAccount, account), read: async (db, id) => visibleTo(await readAccount(db, id)) },
 };
+const AREAS: Record<string, string> = { transport: "Transport", trading: "Trader", account: "Account" };
 const MAX_BODY = 15 * 1024 * 1024; // a 10 MB file as base64
 const MAX_TEXT = 500;
+/** Invoice terms, with their formatting. */
+const MAX_TERMS = 10_000;
 
 /** What the database refused, in words a person can act on. */
 const DATABASE: Record<string, [number, string]> = {
@@ -44,7 +53,7 @@ function readForm(body: Record<string, unknown>) {
   const form: Record<string, string> = {};
   for (const [key, value] of Object.entries(body)) {
     if (typeof value !== "string" || key === "data") continue;
-    if (value.length > MAX_TEXT) throw new Refused(400, "One of the entries is too long.");
+    if (value.length > (key === "terms" ? MAX_TERMS : MAX_TEXT)) throw new Refused(400, "One of the entries is too long.");
     form[key] = value;
   }
   return form;
@@ -69,6 +78,13 @@ async function readBody(request: IncomingMessage, limit = MAX_BODY): Promise<Rec
   throw new Refused(400, "The request could not be read.");
 }
 
+/** An error that is already in the system log. */
+class Logged extends Error {
+  constructor(cause: unknown) {
+    super("", { cause });
+  }
+}
+
 export function createApp(prisma: PrismaClient) {
   // ponytail: one change at a time, so checks such as "how much is left to pay" cannot race. Needs a database lock if this ever runs as several processes.
   let last: Promise<unknown> = Promise.resolve();
@@ -78,19 +94,46 @@ export function createApp(prisma: PrismaClient) {
     return result;
   };
 
-  async function change({ run }: Part, method: string, path: string, request: IncomingMessage, { id, session }: Person): Promise<Reply> {
+  async function change(name: string, method: string, path: string, request: IncomingMessage, person: Person): Promise<Reply> {
     const route = `${method} ${path.replace(/\/\d+(?=\/|$)/g, "/:id")}`;
     const body = await readBody(request);
     const form = readForm(body);
     const ids = [...path.matchAll(/\/(\d+)(?=\/|$)/g)].map(([, id]) => Number(id));
     return inTurn(() => prisma.$transaction(async (db) => {
-      const reply = run(route, { ids, body, form, db, session }, id);
-      if (!reply) throw new Refused(404, "Not found.");
+      const done = await PARTS[name].run(route, { ids, body, form, db, session: person.session }, person.id);
+      if (!done) throw new Refused(404, "Not found.");
+      const { reply, before, after } = done;
+      if ("errors" in reply) return reply;
+      const { record, details } = compare(name, before as Record<string, unknown>, after as Record<string, unknown>);
+      // Only that it changed, never the password
+      if (name === "account" && method === "PUT" && form.password) details.push(["Password", "", "Changed"]);
+      else if (!details.length) details.push(["Saved", "", "Nothing was different"]);
+      await addLog(db, { kind: "change", area: AREAS[name], user: person, title: TITLES[name][route] ?? route, record: record || savedAt(name, path, reply.id, after as Record<string, unknown>), details, request });
       return reply;
     }, { timeout: 15000 }));
   }
 
+  /** Sends a WhatsApp message or changes its connection, and logs how it went. */
+  async function message(path: string, request: IncomingMessage, person: Person) {
+    const owner = person.role === "SUPER_ADMIN";
+    if (request.method === "GET") return whatsapp(`GET ${path}`, {}, prisma, owner);
+    const body = await readBody(request, 20_000);
+    const contact = path === "/send" || path === "/opened" ? await prisma.tradeContact.findUnique({ where: { id: Number(body.contactId) || 0 } }) : null;
+    const details: Detail[] = contact ? [["Number", "", contact.phone], ["Message", "", String(body.text ?? "").slice(0, 4000)]] : [];
+    const entry = { area: "Trader", user: person, record: contact?.name, request };
+    try {
+      const reply = await whatsapp(`${request.method} ${path}`, body, prisma, owner);
+      const title = { "/send": "WhatsApp message sent", "/opened": "Opened in own WhatsApp", "/connect": "WhatsApp connection started", "/disconnect": "WhatsApp disconnected" }[path] ?? path;
+      await note(prisma, { ...entry, kind: "whatsapp", title, details });
+      return reply;
+    } catch (error) {
+      await note(prisma, { ...entry, kind: "error", title: path === "/send" ? "WhatsApp message not sent" : "WhatsApp request failed", details: [["Problem", "", reason(error)], ...details] });
+      throw new Logged(error);
+    }
+  }
+
   return createServer(async (request, response) => {
+    let entry: Omit<Entry, "kind" | "title"> = { request };
     const send = (status: number, reply: unknown) => response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(reply));
     try {
       const { pathname, searchParams } = new URL(request.url ?? "/", "http://localhost");
@@ -107,10 +150,15 @@ export function createApp(prisma: PrismaClient) {
       // Open to everyone: the website's load planner uses it too
       if (name === "route" && !path && request.method === "GET") return send(200, { route: findRoute(searchParams.get("from") ?? "", searchParams.get("to") ?? "") });
       const person = await whoIs(prisma, request);
+      entry = { request, user: person, area: AREAS[name ?? ""] };
+      if (name === "logs" && !path && request.method === "GET") {
+        if (person.role !== "SUPER_ADMIN") throw new Refused(403, "Only the owner can open the system logs.");
+        return send(200, await readLogs(prisma, searchParams.get("from") ?? "", searchParams.get("to") ?? ""));
+      }
       if (!name || !Object.hasOwn(PARTS, name)) throw new Refused(404, "Not found.");
-      const business = ({ transport: "Transport", trading: "Trading" } as const)[name];
+      const business = ({ transport: "Transport", trading: "Trader" } as const)[name];
       if (business && !canOpen(person as Pick<User, "role"> as User, business)) throw new Refused(403, `Your role cannot open ${business}.`);
-      if (name === "trading" && path?.match(/^\/whatsapp(\/|$)/)) return send(200, await whatsapp(`${request.method} ${path.slice("/whatsapp".length)}`, request.method === "GET" ? {} : await readBody(request, 20_000), prisma, person.role === "SUPER_ADMIN"));
+      if (name === "trading" && path?.match(/^\/whatsapp(\/|$)/)) return send(200, await message(path.slice("/whatsapp".length), request, person));
       const found = PARTS[name];
       const file = name === "transport" && path?.match(/^\/documents\/(\d+)\/file$/);
 
@@ -123,11 +171,16 @@ export function createApp(prisma: PrismaClient) {
         return response.end(bytes);
       }
       if (request.method === "GET") throw new Refused(404, "Not found.");
-      const reply = await change(found, request.method ?? "", path ?? "", request, person);
+      const reply = await change(name, request.method ?? "", path ?? "", request, person);
       send("errors" in reply ? 422 : 200, reply);
-    } catch (error) {
-      if (error instanceof Refused) return send(error.status, { message: error.message });
+    } catch (caught) {
+      const error = caught instanceof Logged ? caught.cause : caught;
       const known = DATABASE[(error as { code?: string }).code ?? ""];
+      // Mistakes in a form, old links and ended logins are not errors
+      const status = error instanceof Refused ? error.status : known?.[0] ?? 500;
+      if (caught === error && (status === 403 || status === 409 || status >= 500))
+        await note(prisma, { ...entry, kind: "error", title: status >= 500 ? "Something went wrong" : "Request refused", record: error instanceof Refused ? error.message : known?.[1] ?? reason(error), details: [["Request", "", `${request.method} ${request.url?.split("?")[0]}`], ["Problem", "", error instanceof Refused ? error.message : reason(error)]] });
+      if (error instanceof Refused) return send(error.status, { message: error.message });
       if (known) return send(known[0], { message: known[1] });
       console.error(error);
       send(500, { message: "Something went wrong, and nothing was saved. Try again." });

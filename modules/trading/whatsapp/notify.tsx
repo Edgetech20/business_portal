@@ -21,6 +21,7 @@ export function NotifyButton({ contact, message, notify, row }: { contact: Trade
   }
   function openOwn(text: string) {
     open(whatsapp(text.trim(), contact.phone), "_blank", "noopener");
+    void send("POST", "/whatsapp/opened", { contactId: contact.id, text }).catch(() => {}); // for the system log
     notify(`WhatsApp opened for ${contact.name}. Press send there.`);
   }
   return (

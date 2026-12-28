@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { logOut, whoIs } from "@/backend/src/account/session";
 import { readAccount } from "@/backend/src/account/users";
@@ -6,7 +6,7 @@ import { Refused } from "@/backend/src/http";
 import { database } from "@/backend/src/running";
 import { canOpen, ROLES, type Business, type User } from "@/modules/account/user";
 
-const asRequest = async () => ({ headers: { cookie: (await cookies()).toString() } });
+const asRequest = async () => ({ headers: { cookie: (await cookies()).toString(), "x-forwarded-for": (await headers()).get("x-forwarded-for") ?? undefined } });
 
 /** The person logged in, null when nobody is, or undefined when the database cannot be reached. */
 export async function currentUser(): Promise<User | null | undefined> {

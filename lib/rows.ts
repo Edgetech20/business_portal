@@ -28,6 +28,12 @@ export const nextId = (rows: { id: number }[]) => Math.max(0, ...rows.map(({ id 
 export const put = <Row extends { id: number }>(rows: Row[], id: number | undefined, details: Omit<Row, "id">) =>
   id ? rows.map((row) => (row.id === id ? { ...row, ...details } : row)) : [...rows, { ...details, id: nextId(rows) } as Row];
 
+/** The page numbers to show: the first, the last and those around the current one. 0 stands for a gap. */
+export function pageNumbers(current: number, pages: number) {
+  const near = Array.from({ length: pages }, (_, i) => i + 1).filter((page) => page === 1 || page === pages || Math.abs(page - current) <= 1);
+  return near.flatMap((page, i) => (i && page - near[i - 1] === 2 ? [page - 1, page] : i && page - near[i - 1] > 2 ? [0, page] : [page]));
+}
+
 /** CSV text for Excel. Text that Excel would run as a formula is given a leading quote mark. */
 export function toCsv(rows: (string | number)[][]) {
   const cell = (value: string | number) => {

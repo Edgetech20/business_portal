@@ -89,7 +89,7 @@ function Users({ me, users }: Account) {
               <Field {...field("name")} label="Full name" defaultValue={row?.name} maxLength={60} autoFocus />
               <Field {...field("username")} label="Username" defaultValue={row?.username} maxLength={30} autoCapitalize="none" spellCheck={false} />
               <Field {...field("email")} label="Email" type="email" defaultValue={row?.email} maxLength={120} />
-              <Field {...field("phone")} label="Phone (optional)" type="tel" defaultValue={row?.phone} maxLength={16} />
+              <Field {...field("phone")} label="Phone" type="tel" defaultValue={row?.phone} maxLength={16} />
               <SelectField {...field("role")} label="Role" defaultValue={row?.role} options={[["", "Choose a role"], ...ROLE_LIST.map(([key, { name }]): [string, string] => [key, name])]} />
               <SelectField {...field("active")} label="Status" defaultValue={row && !row.active ? "no" : "yes"} options={[["yes", "Active"], ["no", "Inactive"]]} />
               {!self && <PasswordFields field={field} optional={Boolean(row)} />}

@@ -63,7 +63,7 @@ export function Documents({ trip, notify }: { trip: number; notify: (message: st
               <SelectField name="type" label="Type" options={DOCUMENT_TYPES.map((type) => [type, type])} />
               <Field {...field("number")} label="Number" maxLength={40} />
               <div className="sm:col-span-2">
-                <Field {...field("file")} label="File (optional)" type="file" accept={FILE_TYPES.join(",")} hint="PDF, JPG or PNG, up to 10 MB" className="py-2 file:mr-3 file:font-medium file:text-primary-deep" />
+                <Field {...field("file")} label="File" type="file" accept={FILE_TYPES.join(",")} hint="PDF, JPG or PNG, up to 10 MB" className="py-2 file:mr-3 file:font-medium file:text-primary-deep" />
               </div>
             </>
           )}

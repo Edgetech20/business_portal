@@ -3,6 +3,7 @@ import type { WASocket } from "baileys";
 import { MAX_MESSAGE, type WhatsappStatus } from "../../../modules/trading/whatsapp/status.ts";
 import type { PrismaClient } from "../../generated/client.ts";
 import { Refused } from "../http.ts";
+import { note } from "../logs.ts";
 import { readLogin } from "./whatsapp-login.ts";
 
 // A trial of Baileys, which is not WhatsApp's own. WhatsApp can block the number, so link a spare one.
@@ -43,6 +44,7 @@ function close(problem = "") {
   client = undefined;
   clearTimeout(timer);
   status = { ...OFF, problem };
+  if (problem) void note(db, { kind: "error", area: "Trader", title: "WhatsApp connection problem", details: [["Problem", "", problem]] });
   if (old) closing = old.end(undefined).catch(() => {}).then(() => Promise.all([saving, saved()]));
 }
 
@@ -102,6 +104,7 @@ async function start(again = 0) {
       }
       if (connection === "open") {
         const phone = mine.user?.id.split(/[:@]/)[0] ?? "";
+        if (phone !== linked()) void note(db, { kind: "whatsapp", area: "Trader", title: "WhatsApp number connected", record: `+${phone}` });
         link(phone);
         status = { ...OFF, state: "ready", phone };
         rest();
@@ -201,12 +204,12 @@ export async function whatsapp(route: string, body: Record<string, unknown>, pri
     else await disconnect();
     return current();
   }
-  if (route !== "POST /send") throw new Refused(404, "Not found.");
+  if (route !== "POST /send" && route !== "POST /opened") throw new Refused(404, "Not found.");
 
   const text = typeof body.text === "string" ? body.text.trim() : "";
   if (!text || text.length > MAX_MESSAGE) throw new Refused(400, `Write a message of up to ${MAX_MESSAGE} letters.`);
   const contact = await prisma.tradeContact.findUnique({ where: { id: Number(body.contactId) || 0 } });
   if (!contact) throw new Refused(404, "This record was not found. It may have been deleted.");
-  await inTurn(() => deliver(contact.phone, contact.name, text));
+  if (route === "POST /send") await inTurn(() => deliver(contact.phone, contact.name, text));
   return { id: contact.id };
 }

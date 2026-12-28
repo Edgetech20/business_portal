@@ -49,7 +49,7 @@ export function ProfilePage() {
                 <>
                   <Field {...field("name")} label="Full name" defaultValue={me.name} maxLength={60} autoFocus />
                   <Field {...field("email")} label="Email" type="email" defaultValue={me.email} maxLength={120} />
-                  <Field {...field("phone")} label="Phone (optional)" type="tel" defaultValue={me.phone} maxLength={16} />
+                  <Field {...field("phone")} label="Phone" type="tel" defaultValue={me.phone} maxLength={16} />
                 </>
               )}
             </FormDialog>

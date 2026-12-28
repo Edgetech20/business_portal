@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import type { Lists } from "../../modules/transport/lists.ts";
 import type { Lists as TradeLists } from "../../modules/trading/lists.ts";
+import { TITLES, type Logs } from "../../modules/logs/log.ts";
 import { billMoney } from "../../modules/trading/payments/payment.ts";
 import { account, today, tripMoney } from "../../modules/transport/ledger/ledger.ts";
 
@@ -35,6 +36,7 @@ before(async () => {
   await prisma.tradePayment.updateMany({ data: { reversesId: null } });
   for (const table of [prisma.tradePayment, prisma.tradeBill, prisma.tradeContact, prisma.tradeProduct, prisma.tradeBusiness] as { deleteMany: () => Promise<unknown> }[]) await table.deleteMany();
   await prisma.user.deleteMany();
+  await prisma.log.deleteMany();
   await prisma.user.create({ data: { name: "Admin", username: "admin", phone: "", role: "SUPER_ADMIN", password: await hash("owner pass"), active: true } });
   assert.equal(await seed(prisma), true);
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -248,7 +250,7 @@ test("cement is bought and sold on credit, numbered, paid, cancelled and kept", 
   const sale = { contactId: String(customer.id), date: today(), gst: "no", productId: String(product.id), bags: "10", rate: "342.50" };
   assert.deepEqual((await send("POST", `${T}/sales`, { ...sale, contactId: String(supplier.id), bags: "" })).bad, ["contactId", "bags"]);
   assert.deepEqual((await send("POST", `${T}/sales`, { ...sale, gst: "yes" })).bad, ["gst"]); // no GSTIN of our own yet
-  assert.equal((await send("PUT", `${T}/business`, { name: "Joy Guru Trading", gstin: "19AAAAA0000A1Z5" })).status, 200);
+  assert.equal((await send("PUT", `${T}/business`, { name: "Joy Guru Trader", gstin: "19AAAAA0000A1Z5" })).status, 200);
   assert.deepEqual((await send("POST", `${T}/sales`, { ...sale, paid: "9999", mode: "Cash" })).bad, ["paid"]);
 
   const [first, second, taxed] = [await send("POST", `${T}/sales`, sale), await send("POST", `${T}/sales`, sale), await send("POST", `${T}/sales`, { ...sale, gst: "yes" })];
@@ -275,6 +277,12 @@ test("cement is bought and sold on credit, numbered, paid, cancelled and kept", 
   assert.deepEqual(await state(purchase.id), ["AB-12", 3425, 2425, "Part paid"]);
   assert.deepEqual((await send("POST", `${T}/purchases`, bought)).bad, ["number"]);
   assert.deepEqual([(await send("DELETE", `${T}/contacts/${supplier.id}`)).status, (await send("DELETE", `${T}/products/${product.id}`)).status, (await send("DELETE", `${T}/bills/${taxed.id}`)).status], [409, 409, 404]);
+
+  assert.deepEqual([(await read()).business.gstOn, (await read()).business.showGstin], [true, false]);
+  await send("PUT", `${T}/business`, { name: "Joy Guru Trader", gstin: "19AAAAA0000A1Z5", gstOn: "no", showGstin: "yes", terms: `<ol><li onclick="x()"><strong>Pay</strong> ${"soon ".repeat(200)}</li></ol><script>` });
+  assert.match((await read()).business.terms, /^<ol><li><b>Pay<\/b> (soon ){200}<\/li><\/ol>$/);
+  assert.deepEqual([(await read()).business.gstOn, (await read()).business.showGstin], [false, true]);
+  assert.deepEqual((await send("POST", `${T}/sales`, { ...sale, gst: "yes" })).bad, ["gst"]);
 });
 
 test("nothing opens without a login, and staff stay in their own business", async () => {
@@ -338,6 +346,48 @@ test("requests that are not from the screens are refused", async () => {
   assert.deepEqual([(await send("POST", "/nothing", {})).status, (await send("DELETE", "/parties/99999")).status], [404, 404]);
   assert.deepEqual([(await send("GET", "/api/constructor")).status, (await send("GET", "/api/account/documents/1/file")).status], [404, 404]);
   assert.equal((await send("POST", "/parties", { name: "x".repeat(501) })).status, 400);
+});
+
+test("logins, changes, messages and errors are logged, for the owner only", async () => {
+  const logs = async (as = cookie) => fetch(new URL(`/api/logs?from=${today()}&to=${today()}`, base), { headers: { cookie: as } });
+  const last = async (count = 1) => ((await (await logs()).json()) as Logs).logs.slice(0, count);
+  const routes = { transport: { ...(await import("./transport/contacts.ts")).contacts, ...(await import("./transport/bookings.ts")).bookings, ...(await import("./transport/money.ts")).money }, trading: (await import("./trading/trading.ts")).trading, account: accountRoutes };
+  for (const [area, all] of Object.entries(routes)) assert.deepEqual(Object.keys(TITLES[area]).sort(), Object.keys(all).sort(), area);
+
+  const { id } = await send("POST", "/parties", { name: "Log Party", phone: "9876543210", city: "Burdwan" });
+  await send("PUT", `/parties/${id}`, { name: "Log Party", phone: "9876543211", city: "Burdwan" });
+  let [log] = await last();
+  assert.deepEqual([log.kind, log.area, log.who, log.title, log.record, log.details], ["change", "Transport", "Owner", "Party changed", "Log Party", [["Phone", "9876543210", "9876543211"]]]);
+  await send("PUT", `/parties/${id}`, { name: "Log Party", phone: "9876543211", city: "Burdwan" });
+  [log] = await last();
+  assert.deepEqual([log.record, log.details], ["Log Party", [["Saved", "", "Nothing was different"]]]);
+  assert.equal((await send("POST", "/parties", { name: "" })).status, 422);
+  assert.equal((await last())[0].id, log.id); // nothing was saved, so nothing is logged
+
+  const person = { name: "Logged", username: "logged", email: "logged@example.com", role: "TRADING_STAFF", password: "first secret", again: "first secret" };
+  const user = await send("POST", "/api/account/users", person);
+  await send("PUT", `/api/account/users/${user.id}`, { ...person, password: "other secret", again: "other secret" });
+  [log] = await last();
+  assert.deepEqual([log.title, log.record, log.details], ["User changed", "Logged", [["Password", "", "Changed"]]]);
+  await logIn("logged", "wrong secret");
+  await logIn("typed secret", "x");
+  const staff = await logIn("logged", "other secret");
+  assert.equal((await logs(staff.cookie)).status, 403);
+  assert.deepEqual((await last(2)).map(({ title, who }) => [title, who]), [["Request refused", "Logged"], ["Logged in", "Logged"]]);
+  assert.ok((await last(5)).some(({ title, who }) => title === "Login failed, wrong password" && who === "Logged"));
+
+  const customer = await send("POST", "/api/trading/contacts", { name: "Log Customer", phone: "9876543210", city: "Burdwan", kind: "customer", type: "Retailer" });
+  await send("POST", "/api/trading/whatsapp/opened", { contactId: customer.id, text: "Please pay" });
+  [log] = await last();
+  assert.deepEqual([log.kind, log.title, log.record, log.details[1]], ["whatsapp", "Opened in own WhatsApp", "Log Customer", ["Message", "", "Please pay"]]);
+  assert.equal((await send("POST", "/api/trading/whatsapp/send", { contactId: customer.id, text: "Please pay" })).status, 409);
+  [log] = await last();
+  assert.deepEqual([log.kind, log.title, log.details[0][0]], ["error", "WhatsApp message not sent", "Problem"]);
+  await fetch(new URL("/api/session", base), { method: "DELETE", headers: { cookie: staff.cookie } });
+  assert.equal((await last())[0].title, "Logged out");
+  const all = JSON.stringify(await last(2000));
+  for (const secret of ["first secret", "other secret", "wrong secret", "typed secret", "scrypt"]) assert.ok(!all.includes(secret), secret);
+  assert.deepEqual([(await logs("")).status, (await ask(new URL("/api/logs?from=x&to=y", base))).status, (await send("DELETE", "/api/logs")).status], [401, 400, 404]);
 });
 
 test("the WhatsApp login comes back from the database exactly as it was", async () => {

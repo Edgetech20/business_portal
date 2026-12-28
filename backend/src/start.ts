@@ -3,6 +3,7 @@ import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { hash } from "./account/passwords.ts";
+import { note, reason } from "./logs.ts";
 import { database } from "./running.ts";
 import { FILES } from "./transport/files.ts";
 
@@ -28,4 +29,9 @@ export async function start() {
   } catch (error) {
     console.error("The database could not be made ready:", error);
   }
+}
+
+export async function logPageError(error: unknown, page: string) {
+  const db = database();
+  if (db) await note(db, { kind: "error", title: "A page could not be shown", record: page, details: [["Page", "", page], ["Problem", "", reason(error)]] });
 }

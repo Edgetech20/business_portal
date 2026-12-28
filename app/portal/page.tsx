@@ -17,7 +17,7 @@ export default async function PortalPage() {
   const user = await requireUser(); // Also renders on each visit, so day or night is right from the first moment
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar />
+      <TopBar current="/portal" user={user} />
       <DayNight startsNight={isNight(Date.now())} className="relative flex flex-1 flex-col overflow-hidden">
         <div className="vivid street-sky pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
           <NightSky />

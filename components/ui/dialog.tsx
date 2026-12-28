@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, secondaryClass } from "./button";
 import { inputClass } from "./field";
 import { Icon } from "./icon";
@@ -10,23 +10,24 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 const FOOTER = "flex flex-wrap justify-end gap-3 border-t border-line bg-thead px-5 py-3.5 sm:px-6";
 const BODY = "overflow-y-auto px-5 py-5 sm:px-6";
 
-const SIZES = { narrow: "w-[calc(100%-2rem)] max-w-md", normal: "w-[calc(100%-2rem)] max-w-2xl", full: "h-[95dvh] max-h-none w-[95vw] max-w-none" };
+const SIZES = { narrow: "w-[calc(100%-2rem)] max-w-md", normal: "w-[calc(100%-2rem)] max-w-2xl", wide: "w-[calc(100%-2rem)] max-w-4xl", full: "h-[95dvh] max-h-none w-[95vw] max-w-none" };
 
 /** Pop-up window. The browser's own dialog keeps the keyboard inside it and closes on Escape. */
 export function Dialog({ title, size = "normal", onClose, children }: { title: string; size?: keyof typeof SIZES; onClose: () => void; children: (close: () => void) => ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useId(); // one dialog can open over another
   useEffect(() => dialog.current?.showModal(), []);
   const close = () => dialog.current?.close();
   return (
     <dialog
       ref={dialog}
       onClose={onClose}
-      aria-labelledby="dialog-title"
+      aria-labelledby={heading}
       className={`rise-in m-auto overflow-hidden **:[scrollbar-width:none] rounded-media bg-canvas text-body text-ink-body shadow-xl backdrop:bg-sidebar/45 ${SIZES[size]}`}
     >
       <div className={`flex flex-col ${size === "full" ? "h-full" : "max-h-[calc(100dvh-2rem)]"}`}>
         <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3 sm:px-6">
-          <h2 id="dialog-title" className="min-w-0 truncate text-section">{title}</h2>
+          <h2 id={heading} className="min-w-0 truncate text-section">{title}</h2>
           <button type="button" onClick={close} aria-label="Close" className="-mr-2 flex size-9 shrink-0 items-center justify-center rounded-control text-ink-meta transition-colors hover:bg-chrome hover:text-ink">
             <Icon name="close" />
           </button>

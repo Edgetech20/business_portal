@@ -182,7 +182,7 @@ function Site() {
         <Worker x={152} arms="M4-48L22-56L34-60" />
         <Pallet x={384} rows={2} wide={1} />
         <path d="M352 188H556V226H352Z" fill="var(--color-navy)" />
-        <text x={454} y={213} textAnchor="middle" fontSize={18.5} fontWeight={700} letterSpacing={0.5} fill="#ffffff">JOY GURU TRADING</text>
+        <text x={454} y={213} textAnchor="middle" fontSize={18.5} fontWeight={700} letterSpacing={0.5} fill="#ffffff">JOY GURU TRADER</text>
       </g>
       <g className="yard-lights">
         <path d="M506 256H538V286H506Z" fill="#ffd27a" />
@@ -190,13 +190,13 @@ function Site() {
         <path d="M300 66H318V84H300Z" fill="#ffd27a" />
         <circle cx={294} cy={40} r={3.5} fill="#ff6b5e" /><circle cx={498} cy={56} r={3} fill="#ff6b5e" />
         <path d="M352 188H556V226H352Z" fill="var(--color-primary)" />
-        <text x={454} y={213} textAnchor="middle" fontSize={18.5} fontWeight={700} letterSpacing={0.5} fill="#ffffff">JOY GURU TRADING</text>
+        <text x={454} y={213} textAnchor="middle" fontSize={18.5} fontWeight={700} letterSpacing={0.5} fill="#ffffff">JOY GURU TRADER</text>
       </g>
     </svg>
   );
 }
 
-/** The dashboard banner for Trading: a building site with cement being mixed, in the colours of the Transport banner. Night colours are in globals.css. */
+/** The dashboard banner for Trader: a building site with cement being mixed, in the colours of the Transport banner. Night colours are in globals.css. */
 export function CementScene() {
   return (
     <div className="scene-idle absolute inset-0 bg-linear-to-b from-steel-1 to-band-blue [--bag-edge:#a9bccd] [--bag:#ffffff] [--wood:#5d7690]" aria-hidden="true">

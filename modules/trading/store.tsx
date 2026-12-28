@@ -8,7 +8,7 @@ import type { Lists } from "./lists";
 export const API = "/api/trading";
 const Context = createContext<(Lists & { send: Send }) | null>(null);
 
-/** Loads the Trading records from the backend and shares them with every Trading page. */
+/** Loads the Trader records from the backend and shares them with every Trader page. */
 export function TradingStore({ children }: { children: React.ReactNode }) {
   const { records, failed, load, send } = useRecords<Lists>(API);
   const problem = failed && <LoadFailed stale={Boolean(records)} onRetry={load} />;

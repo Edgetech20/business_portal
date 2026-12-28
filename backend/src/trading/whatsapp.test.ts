@@ -52,7 +52,7 @@ const whatsappLogin = {
   upsert: async ({ create: { name, value } }: { create: { name: string; value: string } }) => void rows.set(name, value),
   deleteMany: async () => rows.clear(),
 };
-const prisma = { whatsappLogin, tradeContact: { findUnique: async () => ({ id: 1, name: "A", phone }) } } as unknown as PrismaClient;
+const prisma = { whatsappLogin, log: { create: async () => ({}) }, tradeContact: { findUnique: async () => ({ id: 1, name: "A", phone }) } } as unknown as PrismaClient;
 const call = async (route: string, body = {}, owner = true) => (await whatsapp(route, body, prisma, owner)) as { state: string; phone: string; problem: string; qr: string };
 const send = (text: string) => call("POST /send", { contactId: 1, text }, false);
 const until = async (state: string) => {

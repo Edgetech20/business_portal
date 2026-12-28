@@ -19,17 +19,17 @@ export function ContactForm({ side, contact, onSubmit, onClose }: Props) {
         <>
           <FormSection>Contact</FormSection>
           <Field {...field("name")} label={transporter ? "Transporter name" : "Party name"} defaultValue={contact?.name} maxLength={100} autoFocus />
-          <Field {...field("contact")} label="Contact person (optional)" defaultValue={contact?.contact} maxLength={60} />
+          <Field {...field("contact")} label="Contact person" defaultValue={contact?.contact} maxLength={60} />
           <Field {...field("phone")} label="Phone" type="tel" defaultValue={contact?.phone} maxLength={16} />
           <Field {...field("city")} label="City" defaultValue={contact?.city} maxLength={60} />
           <div className="sm:col-span-2">
-            <Field {...field("address")} label="Address (optional)" defaultValue={contact?.address} maxLength={200} />
+            <Field {...field("address")} label="Address" defaultValue={contact?.address} maxLength={200} />
           </div>
           <FormSection>{transporter ? "Tax and account" : "Tax"}</FormSection>
-          <Field {...field("gstin")} label="GSTIN (optional)" defaultValue={contact?.gstin} maxLength={18} className="uppercase" />
-          {transporter && <Field {...field("pan")} label="PAN (optional)" defaultValue={contact?.pan} maxLength={12} className="uppercase" />}
+          <Field {...field("gstin")} label="GSTIN" defaultValue={contact?.gstin} maxLength={18} className="uppercase" />
+          {transporter && <Field {...field("pan")} label="PAN" defaultValue={contact?.pan} maxLength={12} className="uppercase" />}
           {transporter && !contact && (
-            <Field {...field("opening")} label="Opening balance in ₹ (optional)" inputMode="numeric" maxLength={14} hint="Brokerage they already owe you." />
+            <Field {...field("opening")} label="Opening balance in ₹" inputMode="numeric" maxLength={14} hint="Brokerage they already owe you." />
           )}
           <StatusField active={contact?.active} />
         </>

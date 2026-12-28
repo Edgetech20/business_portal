@@ -68,11 +68,11 @@ export function ExpensesPage() {
               <SelectField {...field("category")} label="Category" defaultValue={row?.category} options={[["", "Choose a category"], ...CATEGORIES.map((one): [string, string] => [one, one])]} />
               <Field {...field("amount")} label="Amount in ₹" inputMode="numeric" defaultValue={row?.amount} maxLength={14} />
               <Field {...field("date")} label="Date" type="date" defaultValue={row?.date ?? today()} max={today()} />
-              <Field {...field("paidTo")} label="Paid to (optional)" defaultValue={row?.paidTo} maxLength={60} />
+              <Field {...field("paidTo")} label="Paid to" defaultValue={row?.paidTo} maxLength={60} />
               <SelectField name="mode" label="Paid by" defaultValue={row?.mode} options={MODES.map((mode) => [mode, mode])} />
-              <Field {...field("reference")} label="Reference number (optional)" defaultValue={row?.reference} maxLength={40} />
+              <Field {...field("reference")} label="Reference number" defaultValue={row?.reference} maxLength={40} />
               <div className="sm:col-span-2">
-                <Field {...field("note")} label="Note (optional)" defaultValue={row?.note} maxLength={200} />
+                <Field {...field("note")} label="Note" defaultValue={row?.note} maxLength={200} />
               </div>
             </>
           )}

@@ -72,7 +72,7 @@ export function Fleet({ transporter, notify }: { transporter: Transporter; notif
             <>
               <Field {...field("name")} label="Driver name" defaultValue={name} maxLength={60} autoFocus />
               <Field {...field("phone")} label="Phone" type="tel" defaultValue={open.row?.phone} maxLength={16} />
-              <Field {...field("licence")} label="Licence number (optional)" defaultValue={open.row?.licence} maxLength={20} className="uppercase" />
+              <Field {...field("licence")} label="Licence number" defaultValue={open.row?.licence} maxLength={20} className="uppercase" />
               <StatusField active={open.row?.active} />
             </>
           )}

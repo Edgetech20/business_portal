@@ -2,8 +2,8 @@ import type { BusinessModule } from "../types";
 
 export const tradingModule: BusinessModule = {
   slug: "trading",
-  name: "Joy Guru Trading",
-  shortName: "Trading",
+  name: "Joy Guru Trader",
+  shortName: "Trader",
   tagline: "Business Management",
   summary: "Cement sales, purchases and what is pending.",
   groups: [

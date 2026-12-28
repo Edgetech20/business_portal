@@ -7,7 +7,7 @@ export type Screen = { slug: string; name: string; detail: string; icon: IconNam
 export type BusinessModule = {
   slug: ModuleSlug;
   name: string;
-  shortName: "Transport" | "Trading";
+  shortName: "Transport" | "Trader";
   /** One short line under the name in the sidebar. */
   tagline: string;
   summary: string;

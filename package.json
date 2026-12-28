@@ -7,7 +7,7 @@
     "build": "node node_modules/next/dist/bin/next build",
     "start": "node scripts/run.mjs start",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"modules/**/*.test.ts\" \"backend/**/*.test.ts\"",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"lib/**/*.test.ts\" \"modules/**/*.test.ts\" \"backend/**/*.test.ts\"",
     "postinstall": "node node_modules/prisma/build/index.js generate --config backend/prisma.config.ts",
     "db:migrate": "node node_modules/prisma/build/index.js migrate dev --config backend/prisma.config.ts",
     "set-password": "node --env-file=backend/.env --disable-warning=MODULE_TYPELESS_PACKAGE_JSON backend/src/set-password.ts",

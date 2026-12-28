@@ -47,13 +47,13 @@ function ContactForm({ side, contact, onSaved, onClose }: { side: Side; contact?
           <FormSection>Contact</FormSection>
           <Field {...field("name")} label={customer ? "Customer name" : "Supplier name"} defaultValue={contact?.name} maxLength={100} autoFocus />
           {customer && <SelectField {...field("type")} label="Type" defaultValue={contact?.type} options={[["", "Choose a type"], ...CUSTOMER_TYPES.map((type): [string, string] => [type, type])]} />}
-          <Field {...field("contact")} label="Contact person (optional)" defaultValue={contact?.contact} maxLength={60} />
+          <Field {...field("contact")} label="Contact person" defaultValue={contact?.contact} maxLength={60} />
           <Field {...field("phone")} label="WhatsApp number" type="tel" defaultValue={contact?.phone} maxLength={16} />
           <Field {...field("city")} label="City" defaultValue={contact?.city} maxLength={60} />
-          <div className={customer ? "" : "sm:col-span-2"}><Field {...field("address")} label="Address (optional)" defaultValue={contact?.address} maxLength={200} /></div>
+          <div className={customer ? "" : "sm:col-span-2"}><Field {...field("address")} label="Address" defaultValue={contact?.address} maxLength={200} /></div>
           <FormSection>Tax and account</FormSection>
-          <Field {...field("gstin")} label="GSTIN (optional)" defaultValue={contact?.gstin} maxLength={18} className="uppercase" />
-          {!contact && <Field {...field("opening")} label="Opening balance in ₹ (optional)" inputMode="numeric" maxLength={14} hint={customer ? "What they already owe you." : "What you already owe them."} />}
+          <Field {...field("gstin")} label="GSTIN" defaultValue={contact?.gstin} maxLength={18} className="uppercase" />
+          {!contact && <Field {...field("opening")} label="Opening balance in ₹" inputMode="numeric" maxLength={14} hint={customer ? "What they already owe you." : "What you already owe them."} />}
           <StatusField active={contact?.active} />
         </>
       )}

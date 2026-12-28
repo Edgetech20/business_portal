@@ -2,9 +2,9 @@ import { readPhone, text, type Errors } from "../transport/contact.ts";
 
 /** Fixed roles, and what each may open. `home` is where they land after logging in. */
 export const ROLES = {
-  SUPER_ADMIN: { name: "Owner", access: ["Transport", "Trading", "Users & Roles"], home: "/portal" },
+  SUPER_ADMIN: { name: "Owner", access: ["Transport", "Trader", "Users & Roles"], home: "/portal" },
   TRANSPORT_STAFF: { name: "Transport staff", access: ["Transport"], home: "/transport/dashboard" },
-  TRADING_STAFF: { name: "Trading staff", access: ["Trading"], home: "/trading/purchases" },
+  TRADING_STAFF: { name: "Trader staff", access: ["Trader"], home: "/trading/purchases" },
 };
 export type Role = keyof typeof ROLES;
 
@@ -12,7 +12,7 @@ export type User = { id: number; name: string; username: string; email: string; 
 /** `me` is the person using the portal. */
 export type Account = { me: User; users: User[] };
 
-export type Business = "Transport" | "Trading";
+export type Business = "Transport" | "Trader";
 export const canOpen = ({ role }: User, business: Business) => ROLES[role].access.includes(business);
 /** Only the owner sees and changes users and roles. */
 export const isOwner = (user?: User) => user?.role === "SUPER_ADMIN";
