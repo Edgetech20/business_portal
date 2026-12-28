@@ -18,12 +18,12 @@ const TITLES: Record<string, string> = { large: "text-[clamp(2rem,3.6vw,3.25rem)
 const SHAPES: Record<string, string> = { wide: "aspect-[3/2] object-cover", square: "aspect-square object-cover", tall: "aspect-[3/4] object-cover", whole: "" };
 const BUTTONS: Record<string, string> = { blue: "bg-primary text-white hover:bg-primary-deep", yellow: "bg-[#ffc93c] text-ink hover:bg-[#ffd76b]", green: "bg-[#157347] text-white hover:bg-[#0f5c38]", outline: "border-2 border-current hover:bg-current/10" };
 
-type Props = { id: number; design: Design; /** Address before the pictures, when they are not on this site. */ pictures: string; places: Places; tools?: Tools; /** Shows the empty places that visitors do not see. */ sketch?: boolean };
+type Props = { id: number; design: Design; places: Places; tools?: Tools; /** Shows the empty places that visitors do not see. */ sketch?: boolean };
 
 /** A section made in the editor. */
-export function SectionView({ id, design: { look, blocks }, pictures, places, tools, sketch = Boolean(tools) }: Props) {
+export function SectionView({ id, design: { look, blocks }, places, tools, sketch = Boolean(tools) }: Props) {
   const dark = ["blue", "navy", "picture"].includes(look.back);
-  const src = (picture: string) => `${pictures}/api/site/picture/${picture}`;
+  const src = (picture: string) => `/api/site/picture/${picture}`;
   const shown = blocks.filter((block) => sketch || !isEmpty(block));
   if (!shown.length && !sketch) return null;
   return (

@@ -46,7 +46,7 @@ export function PresetDialog({ onChoose, onClose }: { onChoose: (title: string, 
             <li key={name} className="relative">
               <div inert aria-hidden="true" className="flex h-38 items-center overflow-hidden rounded-control border border-line bg-band">
                 {design.blocks.length ? (
-                  <div style={{ width: THUMB }} className="max-h-full"><div style={{ width: PAGE, zoom: THUMB / PAGE }}><SectionView id={-1 - i} design={design} pictures="" places={{}} sketch /></div></div>
+                  <div style={{ width: THUMB }} className="max-h-full"><div style={{ width: PAGE, zoom: THUMB / PAGE }}><SectionView id={-1 - i} design={design} places={{}} sketch /></div></div>
                 ) : <Icon name="plus" className="mx-auto size-9 text-ink-meta" />}
               </div>
               <button type="button" onClick={() => { onChoose(name === "Blank canvas" ? "" : name, design); close(); }} className="mt-2 text-cell font-medium text-ink after:absolute after:inset-0 after:rounded-control hover:text-primary-deep hover:after:ring-2 hover:after:ring-primary focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary">{name}</button>

@@ -243,8 +243,7 @@ export function ContentPage({ view }: { view: string }) {
       <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2 lg:px-7.5">
         <h1 className="text-section text-ink">Website editor</h1>
         <p role="status" className="flex items-center gap-1.5 text-helper text-ink-meta"><span className={`size-2 rounded-full ${dirty ? "bg-[#f2a33a]" : "bg-ok"}`} aria-hidden="true" /><span className="max-sm:sr-only">{status}</span></p>
-        {/* The portal is on admin.domain.com and the website on domain.com. In the office both are on one address */}
-        <button type="button" onClick={() => open(`${location.protocol}//${location.host.replace(/^admin\./, "")}/`, "_blank", "noopener")} className={`${secondaryClass} ml-auto`}><Icon name="globe" className="size-4" /><span className="max-sm:sr-only">Open website</span></button>
+        <button type="button" onClick={() => open("/", "_blank", "noopener")} className={`${secondaryClass} ml-auto`}><Icon name="globe" className="size-4" /><span className="max-sm:sr-only">Open website</span></button>
         <Button form="website-form" type="submit" className="disabled:bg-band! disabled:text-ink-meta!" title="Ctrl + S" disabled={!dirty} loading={saving} loadingLabel="Saving">Save changes</Button>
         <Switch label="Show" value={pane} options={{ edit: "Edit", preview: "Preview" }} onValue={setPane} className="w-full lg:hidden" />
       </div>
@@ -413,7 +412,7 @@ function Preview({ shown, trips, onPick, className }: { shown: Shown; trips: num
 
   useEffect(() => {
     if (innerWidth < 1024) setDevice("phone");
-    setAddress(location.host.replace(/^admin\./, ""));
+    setAddress(location.host);
     const watch = new ResizeObserver(([{ contentRect }]) => setRoom({ width: contentRect.width, height: contentRect.height }));
     watch.observe(pane.current!);
     const listen = ({ source, origin, data }: MessageEvent<FromPreview>) => {

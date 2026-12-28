@@ -18,7 +18,7 @@ function find(text: string, last?: boolean) {
   return found.at(last ? -1 : 0) ?? [...document.querySelectorAll<HTMLInputElement>(".website input")].find((one) => one.placeholder === text || one.value === text);
 }
 
-export function SitePreview(start: { startsNight: boolean; site: Site; pictures: string }) {
+export function SitePreview(start: { startsNight: boolean; site: Site }) {
   const [shown, setShown] = useState<Shown>();
   const site = shown?.site ?? start.site;
   const at = shown?.at;
@@ -118,7 +118,7 @@ export function SitePreview(start: { startsNight: boolean; site: Site; pictures:
   return (
     <div onClickCapture={click} onPointerDownCapture={press} onDragStart={(event) => event.preventDefault()} onSubmitCapture={(event) => { event.preventDefault(); event.stopPropagation(); }} className="site-preview [&_iframe]:pointer-events-none [&_*]:cursor-pointer [&_:is(h1,h2,p,a,button,dt,dd,[data-block])]:hover:outline-2 [&_:is(h1,h2,p,a,button,dt,dd,[data-block])]:hover:outline-offset-4 [&_:is(h1,h2,p,a,button,dt,dd,[data-block])]:hover:outline-primary [&_:is(h1,h2,p,a,button,dt,dd,[data-block])]:hover:outline-dashed">
       {/* The towns are only read at the start, so new ones start it again */}
-      <Website key={`${site.texts.fromTown}|${site.texts.toTown}`} startsNight={start.startsNight} site={site} pictures={start.pictures} tools={{ section: at?.section, selected: at?.block ?? "", handle }} />
+      <Website key={`${site.texts.fromTown}|${site.texts.toTown}`} startsNight={start.startsNight} site={site} tools={{ section: at?.section, selected: at?.block ?? "", handle }} />
       {drop && <div className="pointer-events-none fixed z-50 rounded-full bg-[#f2a33a]" style={drop} aria-hidden="true" />}
     </div>
   );

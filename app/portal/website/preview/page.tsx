@@ -9,5 +9,5 @@ export const metadata: Metadata = { title: "Website preview" };
 /** The website inside the editor, showing changes that are not saved yet. */
 export default async function Page() {
   await requireUser();
-  return <SitePreview startsNight={isNight(Date.now())} {...await findSite()} />;
+  return <SitePreview startsNight={isNight(Date.now())} site={await findSite()} />;
 }

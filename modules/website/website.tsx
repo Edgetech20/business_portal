@@ -13,7 +13,7 @@ import { SiteNav, type NavLink } from "./site-nav";
 const HEADING = "text-[clamp(2rem,3.6vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.03em] text-balance";
 
 /** The public page. Only Transport is on it. */
-export function Website({ startsNight, site: { texts, contacts, ...site }, pictures, tools }: { startsNight: boolean; site: Site; /** Where the pictures are, when not on this site. */ pictures: string; /** Only in the editor: the section being made, with the chosen block. */ tools?: Tools & { section?: number } }) {
+export function Website({ startsNight, site: { texts, contacts, ...site }, tools }: { startsNight: boolean; site: Site; /** Only in the editor: the section being made, with the chosen block. */ tools?: Tools & { section?: number } }) {
   const [showPlan, showOwners] = [isOn(texts.showPlan), isOn(texts.showOwners)];
   const questions = isOn(texts.showQuestions) ? site.questions : [];
   const sections = site.sections.filter(({ active }) => active !== false);
@@ -46,7 +46,7 @@ export function Website({ startsNight, site: { texts, contacts, ...site }, pictu
         <Drive {...towns} texts={texts} startsNight={startsNight} onPlan={showPlan ? plan : undefined} />
         {showPlan && <Planner {...towns} texts={texts} />}
         {showOwners && <Owners texts={texts} />}
-        {sections.map(({ id, design }) => <SectionView key={id} id={id} design={design} pictures={pictures} places={places} tools={tools?.section === id ? tools : undefined} sketch={tools?.section === id} />)}
+        {sections.map(({ id, design }) => <SectionView key={id} id={id} design={design} places={places} tools={tools?.section === id ? tools : undefined} sketch={tools?.section === id} />)}
         {questions.length > 0 && (
           <section id="answers" className="scroll-mt-16 border-t border-line bg-chrome">
             <div className="mx-auto max-w-[84rem] px-5 py-16 sm:px-8 lg:px-12 lg:py-24">
