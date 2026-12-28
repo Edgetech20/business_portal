@@ -4,7 +4,6 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["@prisma/adapter-mariadb", "mariadb", "baileys"],
-  turbopack: { root: __dirname },
 };
 
 export default config;

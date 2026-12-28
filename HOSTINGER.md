@@ -5,7 +5,7 @@ One site on `domain.com`: the public website, with the portal at `domain.com/por
 ## 1. Set it up
 
 1. In hPanel, add `domain.com` as a **Node.js** website and import this GitHub repository, branch `main`.
-2. Framework **Next.js**, Node **24.x**, build command `npm run build`. Leave the rest as suggested.
+2. Framework **Next.js**, Node **24.x**, build command `npm run build`. Leave the rest as suggested. The build uses webpack, because Turbopack does not run on Hostinger's older Linux.
 3. Create a MySQL database for this site and connect it. `DATABASE_URL` must use `127.0.0.1`, not `localhost`.
 4. Add the environment variable `FIRST_PASSWORD`: a password of 12 characters or more for the first login.
 5. Deploy, then turn on SSL and Force HTTPS.
