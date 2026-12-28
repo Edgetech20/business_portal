@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BusinessYard } from "@/components/brand/business-yard";
 import { DayNight } from "@/components/brand/day-night";
-import { DaySky, NightSky } from "@/components/brand/road-scene";
+import { PortalSky } from "@/components/brand/portal-sky";
 import { Truck } from "@/components/brand/truck";
 import { TopBar } from "@/components/layout/top-bar";
 import { Icon } from "@/components/ui/icon";
@@ -17,12 +17,11 @@ export default async function PortalPage() {
   const user = await requireUser(); // Also renders on each visit, so day or night is right from the first moment
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar current="/portal" user={user} />
       <DayNight startsNight={isNight(Date.now())} className="relative flex flex-1 flex-col overflow-hidden">
         <div className="vivid street-sky pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-          <NightSky />
-          <DaySky />
+          <PortalSky />
         </div>
+        <TopBar current="/portal" user={user} />
         <main className="relative flex flex-1 flex-col">
           <h1 className="px-4 pt-5 text-center text-base font-medium break-words text-ink-list in-[.night]:text-white/85 lg:pt-7 lg:text-lg">{user ? `Welcome, ${user.name}` : "Welcome"}</h1>
           <ul className="grid flex-1 auto-rows-fr lg:grid-cols-2">

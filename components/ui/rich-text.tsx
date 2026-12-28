@@ -14,7 +14,7 @@ const TOOL = "inline-flex h-8 items-center justify-center rounded-control text-i
 export const RichText = ({ html, className = "" }: { html: string; className?: string }) => <div className={`${LOOK} ${className}`} dangerouslySetInnerHTML={{ __html: cleanRich(html) }} />;
 
 /** A text box with bold, italic, underline and lists. `standard` adds a button that fills in ready-made text. */
-export function RichField({ id, name, label, defaultValue = "", error, onChange, standard }: FieldProps & { label: string; defaultValue?: string; standard?: { label: string; html: string } }) {
+export function RichField({ id, name, label, defaultValue = "", error, onChange, onValue, standard }: FieldProps & { /** Gets the cleaned text on each change. */ onValue?: (html: string) => void; label: string; defaultValue?: string; standard?: { label: string; html: string } }) {
   const box = useRef<HTMLDivElement>(null);
   const [html, setHtml] = useState(() => cleanRich(defaultValue));
   const first = useRef(html);
@@ -22,8 +22,10 @@ export function RichField({ id, name, label, defaultValue = "", error, onChange,
     box.current!.innerHTML = first.current;
   }, []);
   const read = () => {
-    setHtml(cleanRich(box.current!.innerHTML));
+    const clean = cleanRich(box.current!.innerHTML);
+    setHtml(clean);
     onChange();
+    onValue?.(clean);
   };
   return (
     <div>

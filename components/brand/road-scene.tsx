@@ -137,6 +137,14 @@ export function NightSky() {
   );
 }
 
+export const Clouds = () => (
+  <Strip id="clouds" className="scene-distance top-0">
+    {[[150, 92, 1], [560, 190, 0.8], [800, 70, 1.2], [1040, 215, 0.7]].map(([x, y, size]) => (
+      <path key={x} transform={`translate(${x} ${y}) scale(${size})`} d="M-62 20C-80 20-82-4-62-6C-60-26-32-32-22-18C-12-40 26-36 28-12C46-18 62-4 56 8C66 10 64 20 54 20Z" fill="#ffffff" fillOpacity={0.9} />
+    ))}
+  </Strip>
+);
+
 /** Sun and drifting clouds of the coloured scene. */
 export function DaySky() {
   return (
@@ -146,11 +154,7 @@ export function DaySky() {
         <circle cx={100} cy={100} r={64} fill="#ffe58a" fillOpacity={0.55} />
         <circle cx={100} cy={100} r={42} fill="#ffc93c" />
       </svg>
-      <Strip id="clouds" className="scene-distance top-0">
-        {[[150, 92, 1], [560, 190, 0.8], [800, 70, 1.2], [1040, 215, 0.7]].map(([x, y, size]) => (
-          <path key={x} transform={`translate(${x} ${y}) scale(${size})`} d="M-62 20C-80 20-82-4-62-6C-60-26-32-32-22-18C-12-40 26-36 28-12C46-18 62-4 56 8C66 10 64 20 54 20Z" fill="#ffffff" fillOpacity={0.9} />
-        ))}
-      </Strip>
+      <Clouds />
     </div>
   );
 }

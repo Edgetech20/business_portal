@@ -1,22 +1,39 @@
 "use client";
 
 import { useState } from "react";
-import { Plate } from "@/components/brand/plate";
-import { formatPhone } from "@/modules/transport/contact";
-import { RichText } from "@/components/ui/rich-text";
-import type { Site } from "./content";
+import { contactHref, isOn, type Site } from "./content";
 import { Drive } from "./drive";
+import { whatsapp } from "./enquiry";
+import { Footer } from "./footer";
 import { Owners } from "./owners";
 import { Planner } from "./planner";
+import { SectionView, type Places, type Tools } from "./section-view";
+import { SiteNav, type NavLink } from "./site-nav";
 
 const HEADING = "text-[clamp(2rem,3.6vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.03em] text-balance";
 
 /** The public page. Only Transport is on it. */
-export function Website({ startsNight, site: { texts, questions, sections }, pictures }: { startsNight: boolean; site: Site; /** Where the pictures are, when not on this site. */ pictures: string }) {
+export function Website({ startsNight, site: { texts, contacts, ...site }, pictures, tools }: { startsNight: boolean; site: Site; /** Where the pictures are, when not on this site. */ pictures: string; /** Only in the editor: the section being made, with the chosen block. */ tools?: Tools & { section?: number } }) {
+  const [showPlan, showOwners] = [isOn(texts.showPlan), isOn(texts.showOwners)];
+  const questions = isOn(texts.showQuestions) ? site.questions : [];
+  const sections = site.sections.filter(({ active }) => active !== false);
   const [from, setFrom] = useState(texts.fromTown);
   const [to, setTo] = useState(texts.toTown);
   const towns = { from, to, setFrom, setTo };
-  const call = { href: `tel:+91${texts.phone}`, text: formatPhone(texts.phone) };
+  const first = (kind: "phone" | "email") => contacts.find((one) => one.kind === kind);
+  const phone = first("phone") ?? { id: 0, kind: "phone" as const, label: "", value: texts.phone };
+  const email = first("email");
+  // A button never leads to a part that is turned off
+  const places: Places = { plan: showPlan ? "#plan" : "#contact", owners: showOwners ? "#owners" : "#contact", contact: "#contact", whatsapp: whatsapp("Hello, I am writing from your website.", texts.phone), call: contactHref(phone)!, email: email ? contactHref(email)! : "#contact" };
+  const extra = sections.filter(({ design }) => design.look.menu === "yes").map(({ id, title }): [string, string] => [`#section-${id}`, title]);
+  const links: [string, string][] = [...(showPlan ? [["#plan", texts.menuPlan]] : []), ...(showOwners ? [["#owners", texts.menuOwners]] : []), ...extra, ...(questions.length ? [["#answers", texts.menuQuestions]] : [])] as [string, string][];
+  const menu: NavLink[] = [
+    ...(showOwners ? [{ href: "#owners", name: texts.menuOwners }] : []),
+    ...extra.slice(0, 3).map(([href, name]) => ({ href, name, extra: true })),
+    ...(questions.length ? [{ href: "#answers", name: texts.menuQuestions }] : []),
+    // Without the form, the button goes to the contact details
+    ...(showPlan ? [{ href: "#contact", name: texts.menuContact }] : []),
+  ];
   const plan = () => {
     document.getElementById("plan")?.scrollIntoView();
     document.getElementById("load-material")?.focus({ preventScroll: true });
@@ -24,33 +41,12 @@ export function Website({ startsNight, site: { texts, questions, sections }, pic
 
   return (
     <div className="website">
-      <header className="sticky top-0 z-20 border-b border-line bg-canvas">
-        <div className="mx-auto flex h-16 max-w-[84rem] items-center gap-2 px-4 sm:px-8 lg:px-12">
-          <a href="#top" className="flex items-center gap-3" aria-label="Joy Guru Transport, top of the page"><Plate className="text-lg" /><span className="font-semibold text-ink max-sm:hidden">Transport</span></a>
-          <nav className="ml-auto flex items-center gap-1 text-[0.9375rem] font-medium whitespace-nowrap">
-            <a href="#owners" className="flex h-11 items-center rounded-control px-2 text-ink-list max-[22rem]:hidden transition-colors hover:text-primary-deep sm:px-3">{texts.menuOwners}</a>
-            {questions.length > 0 && <a href="#answers" className="flex h-11 items-center rounded-control px-3 text-ink-list transition-colors hover:text-primary-deep max-md:hidden">{texts.menuQuestions}</a>}
-            <a href={call.href} className="flex h-11 items-center rounded-control px-3 text-ink tabular-nums hover:text-primary-deep max-md:hidden">{call.text}</a>
-            <a href="#plan" className="ml-1 flex h-11 items-center rounded-control bg-primary px-3.5 font-semibold text-white transition-colors hover:bg-primary-deep active:bg-navy sm:px-5">{texts.menuPlan}</a>
-          </nav>
-        </div>
-      </header>
+      <SiteNav links={menu} action={showPlan ? { href: "#plan", name: texts.menuPlan } : { href: "#contact", name: texts.menuContact }} />
       <main id="top">
-        <Drive {...towns} texts={texts} startsNight={startsNight} onPlan={plan} />
-        <Planner {...towns} texts={texts} />
-        <Owners texts={texts} />
-        {sections.map(({ id, title, text, image, alt }, i) => (
-          <section key={id} className={i % 2 ? "bg-chrome" : "bg-canvas"}>
-            <div className={`mx-auto grid max-w-[84rem] items-center gap-10 px-5 py-16 sm:px-8 lg:gap-16 lg:px-12 lg:py-24 ${image ? "lg:grid-cols-2" : ""}`}>
-              <div>
-                <h2 className={`max-w-[20ch] ${HEADING}`}>{title}</h2>
-                <RichText html={text} className="mt-5 max-w-[62ch] space-y-3 text-base leading-relaxed text-ink-list lg:text-lg" />
-              </div>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {image && <img src={`${pictures}/api/site/image/${id}?${image}`} alt={alt} loading="lazy" className={`max-h-[34rem] w-full rounded-media object-cover ${i % 2 ? "lg:order-first" : ""}`} />}
-            </div>
-          </section>
-        ))}
+        <Drive {...towns} texts={texts} startsNight={startsNight} onPlan={showPlan ? plan : undefined} />
+        {showPlan && <Planner {...towns} texts={texts} />}
+        {showOwners && <Owners texts={texts} />}
+        {sections.map(({ id, design }) => <SectionView key={id} id={id} design={design} pictures={pictures} places={places} tools={tools?.section === id ? tools : undefined} sketch={tools?.section === id} />)}
         {questions.length > 0 && (
           <section id="answers" className="scroll-mt-16 border-t border-line bg-chrome">
             <div className="mx-auto max-w-[84rem] px-5 py-16 sm:px-8 lg:px-12 lg:py-24">
@@ -67,17 +63,7 @@ export function Website({ startsNight, site: { texts, questions, sections }, pic
           </section>
         )}
       </main>
-      <footer className="bg-sidebar text-white">
-        <div className="mx-auto flex max-w-[84rem] flex-wrap items-end justify-between gap-x-12 gap-y-8 px-5 py-12 sm:px-8 lg:px-12">
-          <address className="not-italic">
-            <p className="text-xl font-semibold">Joy Guru Transport</p>
-            <p className="mt-2 text-white/80">{texts.address}</p>
-            <a href={call.href} className="mt-3 block text-2xl font-semibold tabular-nums underline-offset-4 hover:underline">{call.text}</a>
-            {texts.email && <a href={`mailto:${texts.email}`} className="mt-1 block underline-offset-4 hover:underline">{texts.email}</a>}
-          </address>
-          <p className="max-w-[40ch] text-helper text-white/65">Map data: © OpenStreetMap contributors, DataMeet, GeoNames, Natural Earth. Distances are close estimates.</p>
-        </div>
-      </footer>
+      <Footer texts={texts} contacts={contacts} links={links} />
     </div>
   );
 }

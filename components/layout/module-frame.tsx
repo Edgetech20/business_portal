@@ -107,8 +107,8 @@ export function ModuleFrame({ module, initiallyCollapsed, date, children }: Prop
             )}
             {mine.map(({ slug: page, name, icon }) => <Link key={page} href={`/${module.slug}/${page}`} className={MENU_ITEM}><Icon name={icon} />{name}</Link>)}
             {isOwner(me) && <Link href="/portal" className={MENU_ITEM}><Icon name="building" />All businesses</Link>}
-            {isOwner(me) && <Link href="/portal/website" className={MENU_ITEM}><Icon name="view" />Website</Link>}
-            {isOwner(me) && <Link href="/portal/logs" className={MENU_ITEM}><Icon name="report" />System Logs</Link>}
+            {isOwner(me) && <Link href="/portal/website" className={MENU_ITEM}><Icon name="globe" />Website</Link>}
+            {isOwner(me) && <Link href="/portal/logs" className={MENU_ITEM}><Icon name="history" />System Logs</Link>}
             <form action="/logout" method="post"><button type="submit" className={`${MENU_ITEM} w-full`}><Icon name="logout" />Log out</button></form>
           </div>
         </header>

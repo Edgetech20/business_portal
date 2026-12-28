@@ -17,7 +17,7 @@ import { findRoute } from "./transport/roads.ts";
 import { readTrading } from "./trading/lists.ts";
 import { trading } from "./trading/trading.ts";
 import { whatsapp } from "./trading/whatsapp.ts";
-import { readImage, readSite, website } from "./website/website.ts";
+import { readContent, readImage, readSite, website } from "./website/website.ts";
 
 /** One part of the API: what it sends when asked, and the changes it takes. */
 type Part = { read: (db: Prisma.TransactionClient, id: number) => Promise<unknown>; run: (route: string, call: Omit<Parameters<Routes[string]>[0], "lists">, id: number) => Promise<{ reply: Reply; before: object; after: object }> | undefined };
@@ -32,14 +32,14 @@ const part = <Records extends object>(read: (db: Prisma.TransactionClient, id: n
 const PARTS: Record<string, Part> = {
   transport: part(readLists, { ...contacts, ...bookings, ...money }),
   trading: part(readTrading, trading),
-  website: part(readSite, website),
+  website: part(readContent, website),
   account: { ...part(readAccount, account), read: async (db, id) => visibleTo(await readAccount(db, id)) },
 };
 const AREAS: Record<string, string> = { transport: "Transport", trading: "Trader", account: "Account", website: "Website" };
 const MAX_BODY = 15 * 1024 * 1024; // a 10 MB file as base64
 const MAX_TEXT = 500;
 /** Texts that hold formatting. */
-const LONG = ["terms", "text"];
+const LONG = ["terms"];
 const MAX_LONG = 10_000;
 
 /** What the database refused, in words a person can act on. */
@@ -110,7 +110,7 @@ export function createApp(prisma: PrismaClient) {
       const { record, details } = compare(name, before as Record<string, unknown>, after as Record<string, unknown>);
       // Only that it changed, never the password
       if (name === "account" && method === "PUT" && form.password) details.push(["Password", "", "Changed"]);
-      else if (!details.length) details.push(["Saved", "", "Nothing was different"]);
+      else if (!details.length && method === "PUT") details.push(["Saved", "", "Nothing was different"]);
       await addLog(db, { kind: "change", area: AREAS[name], user: person, title: TITLES[name][route] ?? route, record: record || savedAt(name, path, reply.id, after as Record<string, unknown>), details, request });
       return reply;
     }, { timeout: 15000 }));
@@ -154,10 +154,10 @@ export function createApp(prisma: PrismaClient) {
       if (name === "route" && !path && request.method === "GET") return send(200, { route: findRoute(searchParams.get("from") ?? "", searchParams.get("to") ?? "") });
       // The website itself, for anyone. The public site has no database and reads it from here
       if (name === "site" && !path && request.method === "GET") return send(200, await readSite(prisma));
-      const picture = name === "site" && request.method === "GET" && path?.match(/^\/image\/(\d{1,9})$/);
+      const picture = name === "site" && request.method === "GET" && path?.match(/^\/picture\/(\d{1,9})$/);
       if (picture) {
         const { bytes, type } = await readImage(prisma, Number(picture[1]));
-        // Its address changes with the picture, so it can be kept
+        // A picture never changes, a new one gets a new address
         response.writeHead(200, { "content-type": type, "x-content-type-options": "nosniff", "cache-control": "public, max-age=31536000, immutable" });
         return response.end(bytes);
       }

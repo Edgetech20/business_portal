@@ -19,7 +19,7 @@ export const findSite = cache(async (): Promise<Found> => {
       const response = await fetch(new URL("/api/site", portal), { cache: "no-store", signal: AbortSignal.timeout(4000) });
       if (!response.ok) throw new Error(`The portal answered ${response.status}`);
       const site = (await response.json()) as Site;
-      found = { site: { ...site, texts: { ...ORIGINAL.texts, ...site.texts } }, pictures: new URL(portal!).origin };
+      found = { site: { ...ORIGINAL, ...site, texts: { ...ORIGINAL.texts, ...site.texts } }, pictures: new URL(portal!).origin };
     }
   } catch (error) {
     console.error("The website content could not be read:", error);

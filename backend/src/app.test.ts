@@ -394,14 +394,15 @@ test("logins, changes, messages and errors are logged, for the owner only", asyn
 test("the owner changes the website, and anyone can read it", async () => {
   await prisma.websiteText.deleteMany();
   await prisma.websiteSection.deleteMany();
+  await prisma.websiteContact.deleteMany();
   const W = "/api/website";
   const site = async (): Promise<Site> => (await fetch(new URL("/api/site", base))).json();
   assert.deepEqual((await site()).texts, ORIGINAL.texts);
   const questions = (await site()).questions.length;
-  const contact = { group: "contact", phone: "+91 98765 43210", email: "office@example.com", address: "G T Road, Burdwan" };
-  assert.deepEqual((await send("PUT", `${W}/texts`, { ...contact, email: "x" })).bad, ["email"]);
+  const contact = { ...ORIGINAL.texts, group: "contact", phone: "+91 98765 43210", footerAbout: "Since 1998" };
+  assert.deepEqual((await send("PUT", `${W}/texts`, { ...contact, phone: "x" })).bad, ["phone"]);
   assert.equal((await send("PUT", `${W}/texts`, contact)).status, 200);
-  assert.deepEqual([(await site()).texts.phone, (await site()).texts.address, (await site()).texts.homeTitle], ["9876543210", "G T Road, Burdwan", ORIGINAL.texts.homeTitle]);
+  assert.deepEqual([(await site()).texts.phone, (await site()).texts.footerAbout, (await site()).texts.homeTitle], ["9876543210", "Since 1998", ORIGINAL.texts.homeTitle]);
 
   const { id } = await send("POST", `${W}/questions`, { question: "Do you load on Sundays?", answer: "Yes." });
   assert.equal((await site()).questions.at(-1)!.id, id);
@@ -410,17 +411,34 @@ test("the owner changes the website, and anyone can read it", async () => {
   await send("DELETE", `${W}/questions/${id}`);
   assert.equal((await site()).questions.length, questions);
 
+  for (const value of ["98765 43210", "0342 256 1234"]) assert.equal((await send("POST", `${W}/contacts`, { kind: "phone", label: "Office", value })).status, 200);
+  assert.deepEqual((await send("POST", `${W}/contacts`, { kind: "email", value: "x" })).bad, ["value"]);
+  const second = (await site()).contacts[1];
+  await send("POST", `${W}/contacts/${second.id}/move`, { to: "up" });
+  await send("PUT", `${W}/contacts/${second.id}`, { kind: "email", label: "", value: "office@example.com" });
+  assert.deepEqual((await site()).contacts.map(({ kind, value }) => [kind, value]), [["email", "office@example.com"], ["phone", "9876543210"]]);
+  await send("DELETE", `${W}/contacts/${second.id}`);
+  assert.equal((await site()).contacts.length, 1);
+
   const png = Buffer.from("89504e470d0a1a0a0000", "hex");
-  assert.deepEqual((await send("POST", `${W}/sections`, { title: "About us", text: "<p>Hi</p>", alt: "", data: Buffer.from("<svg onload=x>").toString("base64") })).bad, ["picture"]);
-  const section = await send("POST", `${W}/sections`, { title: "About us", text: "<p onclick=x>Since <b>1998</b></p>".repeat(30), alt: "Our yard", data: png.toString("base64") });
+  assert.deepEqual((await send("POST", `${W}/pictures`, { data: Buffer.from("<svg onload=x>").toString("base64") })).bad, ["picture"]);
+  const upload = async () => (await send("POST", `${W}/pictures`, { data: png.toString("base64") })).id;
+  const [used, unused] = [await upload(), await upload()];
+  await prisma.websitePicture.updateMany({ data: { at: new Date(Date.now() - 2 * 864e5) } });
+  const design = { look: { back: "navy" }, blocks: [{ key: "a", type: "text", span: 6, fields: { html: "<p onclick=x>Since <b>1998</b></p>" } }, { key: "b", type: "picture", span: 6, fields: { picture: String(used) } }] };
+  assert.deepEqual((await send("POST", `${W}/sections`, { title: "", design })).bad, ["title"]);
+  const section = await send("POST", `${W}/sections`, { title: "About us", design });
   const [saved] = (await site()).sections;
-  assert.ok(saved.image && saved.text.startsWith("<p>Since <b>1998</b></p>"));
-  const picture = await fetch(new URL(`/api/site/image/${section.id}`, base));
-  assert.deepEqual([picture.status, picture.headers.get("content-type"), Buffer.from(await picture.arrayBuffer()).equals(png)], [200, "image/png", true]);
-  await send("PUT", `${W}/sections/${section.id}`, { title: "About us", text: "<p>Hi</p>", alt: "" });
-  assert.equal((await site()).sections[0].image, saved.image); // kept unless changed
-  await send("PUT", `${W}/sections/${section.id}`, { title: "About us", text: "<p>Hi</p>", alt: "", noPicture: "yes" });
-  assert.deepEqual([(await site()).sections[0].image, (await fetch(new URL(`/api/site/image/${section.id}`, base))).status], ["", 404]);
+  assert.deepEqual([saved.design.look.back, saved.design.blocks[0].fields.html, saved.design.blocks[1].fields.picture], ["navy", "<p>Since <b>1998</b></p>", String(used)]);
+  const picture = (id: number) => fetch(new URL(`/api/site/picture/${id}`, base));
+  const found = await picture(used);
+  assert.deepEqual([found.status, found.headers.get("content-type"), Buffer.from(await found.arrayBuffer()).equals(png)], [200, "image/png", true]);
+  assert.equal((await picture(unused)).status, 404); // no section uses it
+  await send("PUT", `${W}/sections/${section.id}/active`, { active: "no" });
+  assert.equal((await site()).sections.length, 0); // off the website, still in the editor
+  assert.equal((await (await ask(new URL(W, base))).json()).sections[0].active, false);
+  await send("PUT", `${W}/sections/${section.id}`, { title: "About us", design: { blocks: [] } });
+  assert.equal((await picture(used)).status, 404);
 
   await send("POST", "/api/account/users", { name: "Web", username: "web", email: "web@example.com", role: "TRANSPORT_STAFF", password: "web's pass", again: "web's pass" });
   const staff = await logIn("web", "web's pass");

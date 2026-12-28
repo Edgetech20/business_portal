@@ -369,13 +369,30 @@ model WebsiteSection {
   id    Int    @id @default(autoincrement())
   place Int
   title String @db.VarChar(100)
-  /// Formatted text.
-  text  String @db.Text
-  /// Changes with each new picture, so browsers fetch it again. Empty without one.
-  image String @db.VarChar(20)
-  /// The picture in words.
-  alt   String @db.VarChar(200)
-  bytes Bytes? @db.MediumBlob
+  /// Its look and blocks as JSON, see modules/website/design.ts.
+  design String @db.MediumText
+  /// Off keeps it in the editor and leaves it off the website.
+  active Boolean @default(true)
 
   @@map("website_sections")
+}
+
+/// Pictures of the sections. A design holds their ids.
+model WebsitePicture {
+  id    Int      @id @default(autoincrement())
+  at    DateTime @default(now())
+  bytes Bytes    @db.MediumBlob
+
+  @@map("website_pictures")
+}
+
+/// Phone numbers, emails and other details in the footer.
+model WebsiteContact {
+  id    Int    @id @default(autoincrement())
+  place Int
+  kind  String @db.VarChar(20)
+  label String @db.VarChar(40)
+  value String @db.VarChar(300)
+
+  @@map("website_contacts")
 }

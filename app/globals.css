@@ -231,6 +231,24 @@
   .horn { animation: horn 0.45s linear; }
   .dhaba-steam { animation: steam 3s ease-out infinite; }
 }
+/* The line under the website's menu follows the scroll. Browsers without scroll timelines leave it out. */
+.site-progress { display: none; }
+@supports (animation-timeline: scroll()) {
+  .site-progress { display: block; }
+  .site-progress-line { animation: progress-line linear both; animation-timeline: scroll(root); }
+  .site-progress-lorry { animation: progress-lorry linear both; animation-timeline: scroll(root); }
+}
+@keyframes progress-line { from { transform: scaleX(0); } }
+@keyframes progress-lorry { from { left: -1.5rem; } to { left: calc(100% - 1.5rem); } }
+html:has(.site-preview) { scrollbar-width: none; }
+/* Website editor: a lorry takes the saved changes to the website */
+.save-trip { animation: save-road 3.2s ease both; }
+.save-trip > .save-lorry { animation: save-lorry 3.2s cubic-bezier(0.45, 0, 0.6, 1) both; }
+@keyframes save-road { from, to { transform: translateY(200%); } 12%, 88% { transform: none; } }
+@keyframes save-lorry { from { left: -12rem; } 40%, 52% { left: calc(50% - 5.5rem); } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .save-trip { display: none; }
+}
 @keyframes horn { 20%, 60% { transform: translateX(-3px) rotate(-0.4deg); } 40%, 80% { transform: translateX(3px) rotate(0.4deg); } }
 @keyframes steam { from { opacity: 0.8; } to { opacity: 0; translate: 3px -16px; } }
 
@@ -256,6 +274,30 @@
 @keyframes carry-turn { 0% { scale: 1 1; } 50% { scale: -1 1; } }
 @keyframes carry-load { 0% { opacity: 1; } 50% { opacity: 0; } }
 @keyframes crane-lift { from { translate: 0 -10px; } to { translate: 0 14px; } }
+/* Sky of the portal. Without motion the stars just shine and there is no shooting star. */
+.sky-shooting {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sky-twinkle {
+    animation: sky-twinkle 5s ease-in-out infinite;
+  }
+  .sky-rays {
+    transform-origin: 100px 100px;
+    animation: sky-rays 90s linear infinite;
+  }
+  .sky-birds {
+    animation: sky-birds 60s ease-in-out infinite alternate;
+  }
+  .sky-shooting {
+    rotate: -28deg;
+    animation: sky-shooting 14s ease-in 4s infinite;
+  }
+}
+@keyframes sky-twinkle { 50% { opacity: 0.35; } }
+@keyframes sky-rays { to { transform: rotate(360deg); } }
+@keyframes sky-birds { to { translate: 16vw -1.5rem; } }
+@keyframes sky-shooting { 0% { opacity: 0; translate: 0 0; } 1.5% { opacity: 1; } 6%, 100% { opacity: 0; translate: -20rem 10.6rem; } }
 @keyframes street-drive { to { translate: calc(100vw + 22rem); } }
 .yard-lights {
   display: none;

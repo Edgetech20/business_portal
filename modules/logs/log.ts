@@ -1,6 +1,7 @@
 import { billRef } from "../trading/bills/bill.ts";
 import { receiptRef } from "../trading/payments/payment.ts";
 import { paymentRef, tripRef } from "../transport/ledger/ledger.ts";
+import { wordsIn, type Design } from "../website/design.ts";
 
 export const KINDS = { login: "Login", change: "Change", whatsapp: "WhatsApp", error: "Error" };
 export type Kind = keyof typeof KINDS;
@@ -39,7 +40,9 @@ export const TITLES: Record<string, Record<string, string>> = {
   website: {
     "PUT /texts": "Website texts changed",
     "POST /questions": "Website question added", "PUT /questions/:id": "Website question changed", "POST /questions/:id/move": "Website question moved", "DELETE /questions/:id": "Website question deleted",
-    "POST /sections": "Website section added", "PUT /sections/:id": "Website section changed", "POST /sections/:id/move": "Website section moved", "DELETE /sections/:id": "Website section deleted",
+    "POST /contacts": "Website contact detail added", "PUT /contacts/:id": "Website contact detail changed", "POST /contacts/:id/move": "Website contact detail moved", "DELETE /contacts/:id": "Website contact detail deleted",
+    "POST /pictures": "Website picture added",
+    "POST /sections": "Website section added", "PUT /sections/:id": "Website section changed", "PUT /sections/:id/active": "Website section turned on or off", "POST /sections/:id/move": "Website section moved", "DELETE /sections/:id": "Website section deleted",
   },
 };
 
@@ -55,7 +58,7 @@ function nameOf(area: string, list: string, row: Row) {
   if (list === "bills") return billRef(row as unknown as Parameters<typeof billRef>[0]);
   if (list === "payments") return area === "trading" ? receiptRef(row.id) : paymentRef(row.id);
   if (list === "rates") return `${row.tyres} tyres, ${row.tonnes} tonnes`;
-  return text(row.name || row.category || row.title || row.question || row.type);
+  return text(row.name || row.category || row.title || row.question || row.label || row.value || row.type);
 }
 
 /** The record at this address, for a save that changed nothing in it. */
@@ -73,6 +76,7 @@ const MAX_VALUE = 400;
 /** A saved value in words. Links to other records are shown by name. */
 function show(key: string, value: unknown, lists: Lists): string {
   if (value === undefined || value === null || value === "" || (value === 0 && /Id$|^trip$/.test(key))) return "";
+  if (key === "design") return wordsIn(value as Design).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (key === "trip") return tripRef(Number(value));
   if (LINKS[key]) return text((lists[LINKS[key]] as Row[] | undefined)?.find(({ id }) => id === value)?.name ?? value);

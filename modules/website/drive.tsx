@@ -21,7 +21,7 @@ const TILE = 1200; // the strips and the dashes repeat after this many pixels, o
 /** Heights and widths shared by the things that stand on the road. */
 const PLACE = "absolute bottom-0 h-[min(44vw,30svh)] w-[92vw] lg:h-[min(24vw,48svh)] lg:w-[min(52vw,104svh)]";
 
-type Props = { texts: Texts; startsNight: boolean; from: string; to: string; setFrom: (town: string) => void; setTo: (town: string) => void; onPlan: () => void };
+type Props = { texts: Texts; startsNight: boolean; from: string; to: string; setFrom: (town: string) => void; setTo: (town: string) => void; /** Left out when there is no form to go to. */ onPlan?: () => void };
 
 /** The top of the website: scrolling drives the lorry from the yard to the customer. */
 export function Drive({ texts, startsNight, from, to, setFrom, setTo, onPlan }: Props) {
@@ -69,25 +69,25 @@ export function Drive({ texts, startsNight, from, to, setFrom, setTo, onPlan }: 
 
   const goTo = (stop: number) => {
     const { top, height } = track.current!.getBoundingClientRect();
-    scrollTo({ top: scrollY + top - 64 + ((height - scene.current!.offsetHeight) * stop) / LAST });
+    scrollTo({ top: scrollY + top + ((height - scene.current!.offsetHeight) * stop) / LAST });
   };
   const plan = (event: FormEvent) => {
     event.preventDefault();
-    onPlan();
+    onPlan?.();
   };
   const shown = (stop: number) => `absolute inset-x-0 top-0 transition-[opacity,translate,visibility] duration-500 ${at.stop === stop ? "" : `invisible opacity-0 ${at.stop > stop ? "-translate-y-6" : "translate-y-6"}`}`;
   const heading = "max-w-[13ch] text-[clamp(2.25rem,min(5.2vw,8.6svh),4.75rem)] leading-[1.02] font-bold tracking-[-0.03em] text-balance text-ink in-[.night]:text-white";
   const words = "mt-4 max-w-[38ch] text-base leading-relaxed text-pretty text-ink-list in-[.night]:text-white/85 lg:text-lg";
 
   return (
-    <section ref={track} className="relative h-[460svh]" aria-label="How a load travels">
-      <div ref={scene} className={`drive sticky top-16 h-[calc(100svh-4rem)] overflow-hidden ${night ? "night" : ""}`}>
+    <section ref={track} className="relative -mt-16 h-[460svh]" aria-label="How a load travels">
+      <div ref={scene} className={`drive sticky top-0 h-svh overflow-hidden ${night ? "night" : ""}`}>
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
           <div className="absolute inset-0 bg-[linear-gradient(#8fd0f7,#c9e9fc_45%,#fff1d6_78%,#ffe6bd)]" />
           <div className="absolute inset-0 bg-[linear-gradient(#101d31,#2a4568)] opacity-0 transition-opacity duration-900 in-[.night]:opacity-100" />
           <div className="scene vivid absolute inset-0" style={{ background: "none" }}>
-            <NightSky />
-            <DaySky />
+            {/* Below the menu, which stands on the sky */}
+            <div className="absolute inset-0 top-14"><NightSky /><DaySky /></div>
             <div data-speed={0.12} data-repeats className="absolute inset-x-0 bottom-16 h-80 lg:bottom-24"><Strip id="distance" className="bottom-0"><Distance /></Strip></div>
             <div data-speed={0.6} data-repeats className="scene-barrier absolute inset-x-0 bottom-16 h-80 lg:bottom-24"><Strip id="barrier" className="bottom-0"><Barrier /></Strip></div>
           </div>
@@ -109,16 +109,18 @@ export function Drive({ texts, startsNight, from, to, setFrom, setTo, onPlan }: 
           <Truck line="TRANSPORT" className="panel-truck absolute bottom-10 left-[3vw] w-[66vw] max-w-96 lg:bottom-14 lg:left-[4vw] lg:w-[min(40vw,76svh)] lg:max-w-none" />
         </div>
 
-        <div className="relative mx-auto h-full max-w-[84rem] px-5 pt-[min(7svh,4rem)] sm:px-8 lg:px-12">
+        <div className="relative mx-auto h-full max-w-[84rem] px-5 pt-[calc(4rem+min(7svh,4rem))] sm:px-8 lg:px-12">
           <div className="relative lg:max-w-[42rem]">
             <div className={shown(0)} inert={at.stop !== 0}>
               <h1 className={heading}>{texts.homeTitle}</h1>
               <p className={words}>{texts.homeText}</p>
-              <form onSubmit={plan} className="mt-6 grid max-w-[36rem] grid-cols-2 gap-2 rounded-media bg-canvas p-2 shadow-[0_12px_32px_rgb(20_36_58/0.16)] sm:grid-cols-[1fr_1fr_auto] sm:items-end lg:mt-8">
-                <TownField id="start-from" label="From" value={from} onValue={setFrom} plain />
-                <TownField id="start-to" label="To" value={to} onValue={setTo} plain />
-                <button className="col-span-2 flex h-12 items-center justify-center rounded-control bg-primary px-6 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-primary-deep active:bg-navy sm:col-span-1 sm:h-14">{texts.homeButton}</button>
-              </form>
+              {onPlan && (
+                <form onSubmit={plan} className="mt-6 grid max-w-[36rem] grid-cols-2 gap-2 rounded-media bg-canvas p-2 shadow-[0_12px_32px_rgb(20_36_58/0.16)] sm:grid-cols-[1fr_1fr_auto] sm:items-end lg:mt-8">
+                  <TownField id="start-from" label="From" value={from} onValue={setFrom} plain />
+                  <TownField id="start-to" label="To" value={to} onValue={setTo} plain />
+                  <button className="col-span-2 flex h-12 items-center justify-center rounded-control bg-primary px-6 text-[0.9375rem] font-semibold text-white transition-colors hover:bg-primary-deep active:bg-navy sm:col-span-1 sm:h-14">{texts.homeButton}</button>
+                </form>
+              )}
             </div>
             {stops.map(({ title, text }, stop) => title && (
               <div key={stop} className={shown(stop)}>

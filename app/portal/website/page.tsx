@@ -9,11 +9,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
   const user = await requireUser(); // sends staff to their own business
   const { view } = await searchParams;
   return (
-    <div className="min-h-dvh bg-chrome">
+    <div className="flex h-dvh flex-col bg-chrome">
       <TopBar current="/portal/website" user={user} />
-      <main className="mx-auto max-w-[90rem] px-4 py-5 lg:px-7.5 lg:py-6.5">
-        <ContentPage view={typeof view === "string" ? view : "contact"} />
-      </main>
+      <ContentPage view={typeof view === "string" ? view : ""} />
     </div>
   );
 }
