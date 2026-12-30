@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import { resolve } from "node:path";
+import type { Lists } from "../../modules/transport/lists.ts";
 import { canOpen, visibleTo, type User } from "../../modules/account/user.ts";
 import type { Prisma, PrismaClient } from "../generated/client.ts";
 import { logIn, logOut, whoIs, type Person } from "./account/session.ts";
@@ -13,10 +14,11 @@ import { contacts } from "./transport/contacts.ts";
 import { FILES } from "./transport/files.ts";
 import { readLists } from "./transport/lists.ts";
 import { money } from "./transport/money.ts";
+import { createOutbox, messages, queue, readMessages } from "./transport/outbox.ts";
 import { findRoute } from "./transport/roads.ts";
 import { readTrading } from "./trading/lists.ts";
 import { trading } from "./trading/trading.ts";
-import { whatsapp } from "./trading/whatsapp.ts";
+import { OFFICES, tradingWhatsapp } from "./whatsapp/whatsapp.ts";
 import { readContent, readImage, readSite, website } from "./website/website.ts";
 
 /** One part of the API: what it sends when asked, and the changes it takes. */
@@ -30,7 +32,7 @@ const part = <Records extends object>(read: (db: Prisma.TransactionClient, id: n
   }) : undefined),
 });
 const PARTS: Record<string, Part> = {
-  transport: part(readLists, { ...contacts, ...bookings, ...money }),
+  transport: part(readLists, { ...contacts, ...bookings, ...money, ...messages }),
   trading: part(readTrading, trading),
   website: part(readContent, website),
   account: { ...part(readAccount, account), read: async (db, id) => visibleTo(await readAccount(db, id)) },
@@ -39,7 +41,7 @@ const AREAS: Record<string, string> = { transport: "Transport", trading: "Trader
 const MAX_BODY = 15 * 1024 * 1024; // a 10 MB file as base64
 const MAX_TEXT = 500;
 /** Texts that hold formatting. */
-const LONG = ["terms"];
+const LONG = ["terms", "message"];
 const MAX_LONG = 10_000;
 
 /** What the database refused, in words a person can act on. */
@@ -89,6 +91,9 @@ class Logged extends Error {
 }
 
 export function createApp(prisma: PrismaClient) {
+  const outbox = createOutbox(prisma, OFFICES.transport.send, readLists);
+  // ponytail: starts with the first request to the portal after a restart. Reminders allow a few days for that.
+  if (prisma) setInterval(outbox.tick, 5 * 60_000).unref();
   // ponytail: one change at a time, so checks such as "how much is left to pay" cannot race. Needs a database lock if this ever runs as several processes.
   let last: Promise<unknown> = Promise.resolve();
   const inTurn = <Result>(work: () => Promise<Result>) => {
@@ -102,11 +107,12 @@ export function createApp(prisma: PrismaClient) {
     const body = await readBody(request);
     const form = readForm(body);
     const ids = [...path.matchAll(/\/(\d+)(?=\/|$)/g)].map(([, id]) => Number(id));
-    return inTurn(() => prisma.$transaction(async (db) => {
+    const reply = await inTurn(() => prisma.$transaction(async (db): Promise<Reply> => {
       const done = await PARTS[name].run(route, { ids, body, form, db, session: person.session }, person.id);
       if (!done) throw new Refused(404, "Not found.");
       const { reply, before, after } = done;
       if ("errors" in reply) return reply;
+      if (name === "transport") await queue(db, before as Lists, after as Lists);
       const { record, details } = compare(name, before as Record<string, unknown>, after as Record<string, unknown>);
       // Only that it changed, never the password
       if (name === "account" && method === "PUT" && form.password) details.push(["Password", "", "Changed"]);
@@ -114,18 +120,22 @@ export function createApp(prisma: PrismaClient) {
       await addLog(db, { kind: "change", area: AREAS[name], user: person, title: TITLES[name][route] ?? route, record: record || savedAt(name, path, reply.id, after as Record<string, unknown>), details, request });
       return reply;
     }, { timeout: 15000 }));
+    if (name === "transport") void outbox.flush(); // not waited for, since WhatsApp can be slow
+    return reply;
   }
 
   /** Sends a WhatsApp message or changes its connection, and logs how it went. */
-  async function message(path: string, request: IncomingMessage, person: Person) {
+  async function message(name: keyof typeof OFFICES, path: string, request: IncomingMessage, person: Person) {
     const owner = person.role === "SUPER_ADMIN";
-    if (request.method === "GET") return whatsapp(`GET ${path}`, {}, prisma, owner);
+    // Transport's messages go through its outbox, so only the connection is here
+    const whatsapp = (route: string, body = {}) => (name === "trading" ? tradingWhatsapp(route, body, prisma, owner) : OFFICES[name].connection(route, prisma, owner));
+    if (request.method === "GET") return whatsapp(`GET ${path}`);
     const body = await readBody(request, 20_000);
-    const contact = path === "/send" || path === "/opened" ? await prisma.tradeContact.findUnique({ where: { id: Number(body.contactId) || 0 } }) : null;
+    const contact = name === "trading" && (path === "/send" || path === "/opened") ? await prisma.tradeContact.findUnique({ where: { id: Number(body.contactId) || 0 } }) : null;
     const details: Detail[] = contact ? [["Number", "", contact.phone], ["Message", "", String(body.text ?? "").slice(0, 4000)]] : [];
-    const entry = { area: "Trader", user: person, record: contact?.name, request };
+    const entry = { area: AREAS[name], user: person, record: contact?.name, request };
     try {
-      const reply = await whatsapp(`${request.method} ${path}`, body, prisma, owner);
+      const reply = await whatsapp(`${request.method} ${path}`, body);
       const title = { "/send": "WhatsApp message sent", "/opened": "Opened in own WhatsApp", "/connect": "WhatsApp connection started", "/disconnect": "WhatsApp disconnected" }[path] ?? path;
       await note(prisma, { ...entry, kind: "whatsapp", title, details });
       return reply;
@@ -170,7 +180,8 @@ export function createApp(prisma: PrismaClient) {
       if (!name || !Object.hasOwn(PARTS, name)) throw new Refused(404, "Not found.");
       const business = ({ transport: "Transport", trading: "Trader" } as const)[name];
       if (business && !canOpen(person as Pick<User, "role"> as User, business)) throw new Refused(403, `Your role cannot open ${business}.`);
-      if (name === "trading" && path?.match(/^\/whatsapp(\/|$)/)) return send(200, await message(path.slice("/whatsapp".length), request, person));
+      if (name === "transport" && path === "/messages" && request.method === "GET") return send(200, await readMessages(prisma));
+      if ((name === "trading" || name === "transport") && path?.match(/^\/whatsapp(\/|$)/)) return send(200, await message(name, path.slice("/whatsapp".length), request, person));
       if (name === "website" && person.role !== "SUPER_ADMIN") throw new Refused(403, "Only the owner can change the website.");
       const found = PARTS[name];
       const file = name === "transport" && path?.match(/^\/documents\/(\d+)\/file$/);

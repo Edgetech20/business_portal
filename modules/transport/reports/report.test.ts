@@ -5,7 +5,7 @@ import { SAMPLE_EXPENSES, SAMPLE_PARTIES, SAMPLE_PAYMENTS, SAMPLE_RATES, SAMPLE_
 import { SAMPLE_TRANSPORTERS } from "../transporters/sample.ts";
 import { daysOf, lastMonths, report } from "./report.ts";
 
-const LISTS: Lists = { parties: SAMPLE_PARTIES, transporters: SAMPLE_TRANSPORTERS, trips: SAMPLE_TRIPS, payments: SAMPLE_PAYMENTS, expenses: SAMPLE_EXPENSES, rates: SAMPLE_RATES, documents: [] };
+const LISTS: Lists = { parties: SAMPLE_PARTIES, transporters: SAMPLE_TRANSPORTERS, trips: SAMPLE_TRIPS, payments: SAMPLE_PAYMENTS, expenses: SAMPLE_EXPENSES, rates: SAMPLE_RATES, documents: [], templates: [] };
 const sum = <Row>(rows: Row[], amount: (row: Row) => number) => rows.reduce((total, row) => total + amount(row), 0);
 
 test("periods start and end on the right days", () => {

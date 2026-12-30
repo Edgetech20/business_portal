@@ -15,7 +15,7 @@ import { ContactForm } from "./contact-form";
 import { account, tripsOf, whyKeepParty, whyKeepTransporter } from "./ledger/ledger";
 import { useTransport } from "./store";
 import { Fleet } from "./transporters/fleet";
-import type { Transporter } from "./transporters/transporter";
+import { formatVehicle, type Transporter } from "./transporters/transporter";
 
 const WORDS = {
   party: { title: "Parties", noun: ["party", "parties"] as [string, string], icon: "people" as const, href: "/transport/parties" },
@@ -98,20 +98,14 @@ export function ContactList({ side }: { side: Side }) {
           { label: "Bookings", cell: bookings, value: bookings, compare: (a: Contact, b: Contact) => bookings(a) - bookings(b), right: true },
         ]
       : [
-          ...(["vehicles", "drivers"] as const).map((key) => ({
-            label: key === "vehicles" ? "Vehicles" : "Drivers",
-            cell: (one: Contact) => fleet(one)[key].length,
-            value: (one: Contact) => fleet(one)[key].length,
-            compare: (a: Contact, b: Contact) => fleet(a)[key].length - fleet(b)[key].length,
-            right: true,
-          })),
+          { label: "Vehicles", cell: (one: Contact) => fleet(one).vehicles.length, value: (one: Contact) => fleet(one).vehicles.length, compare: (a: Contact, b: Contact) => fleet(a).vehicles.length - fleet(b).vehicles.length, right: true },
           { label: "To receive", cell: (one: Contact) => <span className="font-medium text-ink">{rupees(money(one).due)}</span>, value: (one: Contact) => money(one).due, compare: (a: Contact, b: Contact) => money(a).due - money(b).due, right: true },
         ]),
     statusColumn,
   ];
 
   const text = (one: Contact) =>
-    [one.name, one.contact, one.phone, one.city, one.gstin, ...(side === "party" ? [] : [...fleet(one).vehicles.map(({ number }) => number), ...fleet(one).drivers.map(({ name, phone }) => `${name} ${phone}`)])].join(" ");
+    [one.name, one.contact, one.phone, one.city, one.gstin, ...(side === "party" ? [] : [...fleet(one).vehicles.map(({ number, driver, driverPhone }) => `${number} ${formatVehicle(number)} ${driver} ${driverPhone}`)])].join(" ");
   const mark = (active: boolean) => async (picked: Contact[]) => {
     try {
       await setActive(picked.map(({ id }) => id), active);
@@ -157,7 +151,7 @@ export function ContactList({ side }: { side: Side }) {
   );
 }
 
-/** One party or transporter: details, and for a transporter its brokerage, vehicles and drivers. */
+/** One party or transporter: details, and for a transporter its brokerage and vehicles. */
 export function ContactPage({ side, id }: { side: Side; id: number }) {
   const { rows, save, money } = useContacts(side);
   const router = useRouter();

@@ -40,5 +40,9 @@ export const transportModule: BusinessModule = {
         { slug: "reports", name: "Reports", detail: "Brokerage, payments and expenses by date, party or transporter.", icon: "report" },
       ],
     },
+    {
+      label: "Administration",
+      screens: [{ slug: "whatsapp", name: "WhatsApp", detail: "What is sent, to whom and when, and the number it goes from.", icon: "message" }],
+    },
   ],
 };

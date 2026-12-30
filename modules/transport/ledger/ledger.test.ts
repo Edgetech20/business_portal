@@ -6,7 +6,7 @@ import { account, canReverse, openItems, partyNames, readPayment, reversal, rout
 
 const owner = { ...SAMPLE_TRANSPORTERS[0], opening: 1000 };
 const load = (partyId: number, tonnes: number, to = "B") => ({ partyId, material: "", tonnes, from: "A", to, loadAt: "", unloadAt: "" });
-const trip = (id: number, date: string, brokerage = 1500): Trip => ({ id, date, loads: [load(1, 4), load(2, 6)], transporterId: 1, vehicle: "", driverId: 0, brokerage, status: "Completed", started: date, delivered: date });
+const trip = (id: number, date: string, brokerage = 1500): Trip => ({ id, date, loads: [load(1, 4), load(2, 6)], transporterId: 1, vehicle: "WB41A1234", driver: "", driverPhone: "", brokerage, status: "Completed", started: date, delivered: date });
 const pay = (id: number, trip: number, amount: number, transporterId = 1): Payment => ({ id, date: "2026-12-05", transporterId, trip, amount, mode: "Cash", reference: "" });
 const TRIPS = [trip(1, "2026-12-01"), trip(2, "2026-12-05", 2000)];
 const PAYMENTS = [pay(1, 1, 1200), pay(2, 0, 400), pay(3, 0, 50, 2)];
@@ -25,6 +25,7 @@ test("a party or a route is named once, however many loads it has", () => {
 test("an account, its statement and its open items agree", () => {
   assert.deepEqual(account(owner, TRIPS, PAYMENTS), { trips: 2, opening: 1000, earned: 3500, received: 1600, due: 2900 });
   assert.deepEqual(statement(owner, TRIPS, PAYMENTS).map(({ balance }) => balance), [1000, 2500, 4500, 3300, 2900]);
+  assert.deepEqual(statement(owner, TRIPS, PAYMENTS).map(({ vehicle }) => Boolean(vehicle)), [false, true, true, true, false]);
   assert.deepEqual(openItems(owner, TRIPS, PAYMENTS), [{ trip: 0, due: 600 }, { trip: 1, due: 300 }, { trip: 2, due: 2000 }]);
   assert.deepEqual(openItems(owner, TRIPS, [...PAYMENTS, pay(4, 1, 300)]).map(({ trip: id }) => id), [0, 2]);
 });

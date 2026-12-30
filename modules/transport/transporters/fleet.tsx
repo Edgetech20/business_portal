@@ -2,85 +2,73 @@
 
 import { useState } from "react";
 import { DataTable, statusColumn, type Column } from "@/components/ui/data-table";
-import { ConfirmDialog, FormDialog, SelectField, StatusField, ViewDialog, type FormValues } from "@/components/ui/dialog";
+import { ConfirmDialog, FormDialog, FormSection, SelectField, StatusField, ViewDialog, type FormValues } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { formatPhone } from "../contact";
+import { TwoLines } from "../ledger/ledger-page";
 import { useTransport } from "../store";
-import { formatVehicle, TYRE_OPTIONS, VEHICLE_TYPES, type Driver, type Transporter, type Vehicle } from "./transporter";
+import { formatVehicle, TYRE_OPTIONS, VEHICLE_TYPES, type Transporter, type Vehicle } from "./transporter";
 
-const VEHICLES: Column<Vehicle>[] = [
+const COLUMNS: Column<Vehicle>[] = [
   { label: "Vehicle number", cell: ({ number }) => formatVehicle(number), value: ({ number }) => number },
   { label: "Type", cell: ({ type }) => type, value: ({ type }) => type },
   { label: "Tyres", cell: ({ tyres }) => tyres, value: ({ tyres }) => tyres, right: true },
   { label: "Capacity", cell: ({ tonnes }) => `${tonnes} t`, value: ({ tonnes }) => tonnes, right: true },
+  { label: "Driver", cell: ({ driver, driverPhone }) => (driver ? <TwoLines top={driver} below={formatPhone(driverPhone)} /> : "–"), value: ({ driver, driverPhone }) => [driver, driverPhone].filter(Boolean).join(", ") },
   statusColumn,
 ];
-const DRIVERS: Column<Driver>[] = [
-  { label: "Driver", cell: ({ name }) => name, value: ({ name }) => name },
-  { label: "Phone", cell: ({ phone }) => formatPhone(phone), value: ({ phone }) => phone },
-  statusColumn,
-];
-const status = (active: boolean) => (active ? "Active" : "Inactive");
 
-type Mode = "view" | "form" | "delete";
-type Open = { kind: "vehicle"; mode: Mode; row?: Vehicle } | { kind: "driver"; mode: Mode; row?: Driver };
+type Open = { mode: "view" | "form" | "delete"; row?: Vehicle };
 
-/** A transporter's vehicles and drivers, side by side on wide screens. */
+/** A transporter's vehicles, each with its driver. */
 export function Fleet({ transporter, notify }: { transporter: Transporter; notify: (message: string) => void }) {
   const { trips, send } = useTransport();
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
-  const { vehicles, drivers } = transporter;
-  const path = (kind: Open["kind"], id?: number) => `/transporters/${transporter.id}/${kind}s${id ? `/${id}` : ""}`;
+  const path = `/transporters/${transporter.id}/vehicles`;
+  const row = open?.row;
+  const name = row && formatVehicle(row.number);
+  const onTrips = row && trips.some(({ vehicle }) => vehicle === row.number);
 
-  async function save(kind: Open["kind"], values: FormValues, id?: number) {
-    const { id: saved, errors } = await send(id ? "PUT" : "POST", path(kind, id), values);
-    if (saved) notify(`${kind === "vehicle" ? formatVehicle(values.number.replace(/[\s-]/g, "").toUpperCase()) : values.name.trim()} ${id ? "updated" : "added"}`);
+  async function save(values: FormValues) {
+    const { id, errors } = await (row ? send("PUT", `${path}/${row.id}`, values) : send("POST", path, values));
+    if (id) notify(`${formatVehicle(values.number.replace(/[\s-]/g, "").toUpperCase())} ${row ? "updated" : "added"}`);
     return errors;
   }
 
-  const name = open?.row && (open.kind === "vehicle" ? formatVehicle(open.row.number) : open.row.name);
-  const onTrips = open?.row && trips.some(({ transporterId, vehicle, driverId }) => (open.kind === "vehicle" ? vehicle === open.row?.number : transporterId === transporter.id && driverId === open.row?.id));
-
   return (
-    <div className="mt-4 grid items-start gap-4 xl:grid-cols-2">
-      <DataTable title="Vehicles" noun={["vehicle", "vehicles"]} icon="truck" emptyHint="Add the lorries this transporter runs." rows={vehicles} columns={VEHICLES} name={({ number }) => formatVehicle(number)} onAdd={() => setOpen({ kind: "vehicle", mode: "form" })} view={(row) => setOpen({ kind: "vehicle", mode: "view", row })} onDelete={(row) => setOpen({ kind: "vehicle", mode: "delete", row })} />
-      <DataTable title="Drivers" noun={["driver", "drivers"]} icon="driver" emptyHint="Add the drivers who work for this transporter." rows={drivers} columns={DRIVERS} name={({ name: driver }) => driver} onAdd={() => setOpen({ kind: "driver", mode: "form" })} view={(row) => setOpen({ kind: "driver", mode: "view", row })} onDelete={(row) => setOpen({ kind: "driver", mode: "delete", row })} />
+    <div className="mt-4">
+      <DataTable title="Vehicles" noun={["vehicle", "vehicles"]} icon="truck" emptyHint="Add the lorries this transporter runs, with their drivers." rows={transporter.vehicles} columns={COLUMNS} name={({ number }) => formatVehicle(number)} onAdd={() => setOpen({ mode: "form" })} view={(one) => setOpen({ mode: "view", row: one })} onDelete={(one) => setOpen({ mode: "delete", row: one })} />
 
-      {open?.mode === "view" && open.kind === "vehicle" && open.row && (
-        <ViewDialog title={name!} onEdit={() => setOpen({ ...open, mode: "form" })} onClose={close} facts={[["Vehicle number", name], ["Type", open.row.type], ["Tyres", open.row.tyres], ["Capacity", `${open.row.tonnes} tonnes`], ["Status", status(open.row.active)], ["Transporter", transporter.name]]} />
+      {open?.mode === "view" && row && (
+        <ViewDialog
+          title={name!}
+          onEdit={() => setOpen({ mode: "form", row })}
+          onClose={close}
+          facts={[["Vehicle number", name], ["Type", row.type], ["Tyres", row.tyres], ["Capacity", `${row.tonnes} tonnes`], ["Driver name", row.driver], ["Driver phone", formatPhone(row.driverPhone)], ["Licence number", row.licence], ["Status", row.active ? "Active" : "Inactive"]]}
+        />
       )}
-      {open?.mode === "view" && open.kind === "driver" && open.row && (
-        <ViewDialog title={name!} onEdit={() => setOpen({ ...open, mode: "form" })} onClose={close} facts={[["Driver name", name], ["Phone", formatPhone(open.row.phone)], ["Licence number", open.row.licence], ["Status", status(open.row.active)], ["Transporter", transporter.name]]} />
-      )}
-      {open?.mode === "form" && open.kind === "vehicle" && (
-        <FormDialog title={open.row ? "Edit vehicle" : "Add vehicle"} submitLabel={open.row ? "Save changes" : "Add vehicle"} onSubmit={(values) => save("vehicle", values, open.row?.id)} onClose={close}>
+      {open?.mode === "form" && (
+        <FormDialog title={row ? "Edit vehicle" : "Add vehicle"} submitLabel={row ? "Save changes" : "Add vehicle"} onSubmit={save} onClose={close}>
           {(field) => (
             <>
+              <FormSection>Vehicle</FormSection>
               <Field {...field("number")} label="Vehicle number" defaultValue={name} maxLength={16} autoFocus className="uppercase" />
-              <SelectField name="type" label="Type" defaultValue={open.row?.type} options={VEHICLE_TYPES.map((type) => [type, type])} />
-              <SelectField {...field("tyres")} label="Tyres" defaultValue={open.row && String(open.row.tyres)} options={TYRE_OPTIONS} />
-              <Field {...field("tonnes")} label="Capacity in tonnes" inputMode="decimal" defaultValue={open.row?.tonnes} maxLength={6} />
-              <StatusField active={open.row?.active} />
+              <SelectField name="type" label="Type" defaultValue={row?.type} options={VEHICLE_TYPES.map((type) => [type, type])} />
+              <SelectField {...field("tyres")} label="Tyres" defaultValue={row && String(row.tyres)} options={TYRE_OPTIONS} />
+              <Field {...field("tonnes")} label="Capacity in tonnes" inputMode="decimal" defaultValue={row?.tonnes} maxLength={6} />
+              <StatusField active={row?.active} />
+              <FormSection>Driver</FormSection>
+              <Field {...field("driver")} label="Driver name" defaultValue={row?.driver} maxLength={60} />
+              <Field {...field("driverPhone")} label="Driver phone" type="tel" defaultValue={row?.driverPhone} maxLength={16} />
+              <Field {...field("licence")} label="Licence number" defaultValue={row?.licence} maxLength={20} className="uppercase" />
             </>
           )}
         </FormDialog>
       )}
-      {open?.mode === "form" && open.kind === "driver" && (
-        <FormDialog title={open.row ? "Edit driver" : "Add driver"} submitLabel={open.row ? "Save changes" : "Add driver"} onSubmit={(values) => save("driver", values, open.row?.id)} onClose={close}>
-          {(field) => (
-            <>
-              <Field {...field("name")} label="Driver name" defaultValue={name} maxLength={60} autoFocus />
-              <Field {...field("phone")} label="Phone" type="tel" defaultValue={open.row?.phone} maxLength={16} />
-              <Field {...field("licence")} label="Licence number" defaultValue={open.row?.licence} maxLength={20} className="uppercase" />
-              <StatusField active={open.row?.active} />
-            </>
-          )}
-        </FormDialog>
-      )}
-      {open?.mode === "delete" && open.row && (
+      {open?.mode === "delete" && row && (
         <ConfirmDialog
-          title={onTrips ? `Cannot delete this ${open.kind}` : `Delete this ${open.kind}?`}
+          title={onTrips ? "Cannot delete this vehicle" : "Delete this vehicle?"}
           message={onTrips ? `${name} is on a booking, so it cannot be deleted. Open it and mark it inactive instead.` : `${name} will be removed from ${transporter.name}. This cannot be undone.`}
           confirm={
             onTrips
@@ -89,7 +77,7 @@ export function Fleet({ transporter, notify }: { transporter: Transporter; notif
                   label: "Delete",
                   danger: true,
                   run: async () => {
-                    await send("DELETE", path(open.kind, open.row?.id));
+                    await send("DELETE", `${path}/${row.id}`);
                     notify(`${name} deleted`);
                   },
                 }

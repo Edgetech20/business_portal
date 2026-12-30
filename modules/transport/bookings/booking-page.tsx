@@ -24,6 +24,7 @@ import { TripBadge } from "../ledger/trip-badge";
 import { useTransport } from "../store";
 import { formatVehicle } from "../transporters/transporter";
 import { activity, nextStep, stepBack, TABS, whyNotStart, type Tab } from "./booking";
+import { SendMessage } from "../whatsapp/send-message";
 import { DeleteBooking } from "./delete-booking";
 import { Documents } from "./documents";
 
@@ -44,7 +45,6 @@ export function BookingPage({ id, tab }: { id: number; tab: Tab }) {
   const trip = tripMoney(found, payments);
   const transporter = transporters.find((one) => one.id === trip.transporterId);
   const vehicle = transporter?.vehicles.find(({ number }) => number === trip.vehicle);
-  const driver = transporter?.drivers.find((one) => one.id === trip.driverId);
   const partyName = (one: number) => parties.find((party) => party.id === one)?.name ?? "";
   const partyLink = (one: number) => <Link href={`/transport/parties/${one}`} className={LINK}>{partyName(one)}</Link>;
   const ref = tripRef(id);
@@ -115,7 +115,7 @@ export function BookingPage({ id, tab }: { id: number; tab: Tab }) {
             <Facts facts={[["Vehicle number", formatVehicle(trip.vehicle)], ["Type", vehicle?.type], ["Tyres", vehicle?.tyres], ["Capacity", vehicle && `${vehicle.tonnes} tonnes`], ["Transporter", transporterLink], ["Transporter phone", formatPhone(transporter.phone)]]} />
           </Card>
           <Card title="Driver">
-            <Facts facts={[["Driver name", driver?.name], ["Phone", driver && formatPhone(driver.phone)], ["Licence number", driver?.licence]]} />
+            <Facts facts={[["Driver name", trip.driver], ["Phone", formatPhone(trip.driverPhone)], ["Licence number", vehicle?.driver === trip.driver && vehicle.licence]]} />
           </Card>
         </div>
       ) : (
@@ -159,6 +159,7 @@ export function BookingPage({ id, tab }: { id: number; tab: Tab }) {
         <div className="ml-auto flex flex-wrap gap-2.5">
           <button type="button" onClick={() => setOpen("delete")} className={`${secondaryClass} text-danger!`}><Icon name="delete" className="size-4" />Delete</button>
           <button type="button" onClick={() => setOpen("edit")} className={secondaryClass}><Icon name="edit" className="size-4" />Edit</button>
+          <SendMessage trip={found} notify={notify} />
           {step && <Button onClick={() => setOpen("step")}>{step.action}</Button>}
         </div>
       </div>
@@ -213,7 +214,7 @@ function NoLorry({ onBook }: { onBook: () => void }) {
     <div className="flex flex-col items-center rounded-media bg-canvas px-6 py-12 text-center shadow-card">
       <span className="flex size-12 items-center justify-center rounded-media bg-band-blue text-primary"><Icon name="truck" className="size-5" /></span>
       <p className="mt-4 text-section">No lorry booked yet</p>
-      <p className="mt-1 text-cell text-ink-meta">Choose the transporter, vehicle and brokerage.</p>
+      <p className="mt-1 text-cell text-ink-meta">Enter the vehicle number and brokerage.</p>
       <Button onClick={onBook} className="mt-4">Book lorry</Button>
     </div>
   );

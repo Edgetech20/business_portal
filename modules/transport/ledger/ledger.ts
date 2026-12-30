@@ -23,8 +23,9 @@ export type Trip = {
   /** 0 until a lorry is booked. The vehicle, driver and brokerage are empty until then too. */
   transporterId: number;
   vehicle: string;
-  /** 0 when not known. */
-  driverId: number;
+  /** As booked. Empty when not known. */
+  driver: string;
+  driverPhone: string;
   /** What the transporter pays Joy Guru for this trip, once for the lorry. */
   brokerage: number;
   status: "Completed" | "In transit" | "Pending";
@@ -80,7 +81,7 @@ export function account({ id, opening }: Owing, trips: Trip[], payments: Payment
   return { trips: own.length, opening, earned, received, due: opening + earned - received };
 }
 
-export type Entry = { id: number; date: string; title: string; detail: string; earned: number; received: number; balance: number; trip?: number; payment?: Payment };
+export type Entry = { id: number; date: string; title: string; /** Empty when it is not for one trip. */ vehicle: string; detail: string; earned: number; received: number; balance: number; trip?: number; payment?: Payment };
 
 /** Every entry for one transporter, oldest first, with the balance after each. */
 export function statement({ id: owner, opening }: Owing, trips: Trip[], payments: Payment[]): Entry[] {
@@ -88,13 +89,14 @@ export function statement({ id: owner, opening }: Owing, trips: Trip[], payments
     ...trips
       .filter(({ transporterId }) => transporterId === owner)
       .toSorted((a, b) => a.id - b.id)
-      .map((trip) => ({ date: trip.date, title: tripRef(trip.id), detail: routeOf(trip), earned: trip.brokerage, received: 0, trip: trip.id })),
+      .map((trip) => ({ date: trip.date, title: tripRef(trip.id), vehicle: trip.vehicle, detail: routeOf(trip), earned: trip.brokerage, received: 0, trip: trip.id })),
     ...payments
       .filter(({ transporterId }) => transporterId === owner)
       .toSorted((a, b) => a.id - b.id)
       .map((payment) => ({
         date: payment.date,
         title: paymentRef(payment.id),
+        vehicle: trips.find(({ id }) => id === payment.trip)?.vehicle ?? "",
         detail: payment.reverses
           ? `Reversal of ${paymentRef(payment.reverses)}`
           : [payment.trip ? `For ${tripRef(payment.trip)}` : "For opening balance", payment.mode, payment.reference].filter(Boolean).join(", "),
@@ -104,7 +106,7 @@ export function statement({ id: owner, opening }: Owing, trips: Trip[], payments
       })),
   ].toSorted((a, b) => a.date.localeCompare(b.date)); // keeps trips before payments on the same day
   let balance = opening;
-  return [{ date: "", title: "Opening balance", detail: "", earned: opening, received: 0 }, ...entries].map((entry, i) => {
+  return [{ date: "", title: "Opening balance", vehicle: "", detail: "", earned: opening, received: 0 }, ...entries].map((entry, i) => {
     if (i) balance += entry.earned - entry.received;
     return { ...entry, id: i + 1, balance };
   });

@@ -4,6 +4,17 @@ import { Icon, type IconName } from "./icon";
 /** Shared with selects. The border colour is left to the caller. */
 export const inputClass = "h-10.5 rounded-control border bg-canvas px-3 text-cell text-ink outline-none transition-colors duration-150 focus:border-primary focus:ring-3 focus:ring-primary/15";
 
+/** A box for several lines, laid out like Field. */
+export function TextArea({ id, label, error, ...props }: ComponentProps<"textarea"> & { id: string; label: string; error?: string }) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-cell font-medium text-ink">{label}</label>
+      <textarea {...props} id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-message` : undefined} className={`${inputClass} h-auto! w-full py-2.5 ${error ? "border-danger" : "border-field"}`} />
+      <p id={`${id}-message`} aria-live="polite" className="text-helper text-danger">{error}</p>
+    </div>
+  );
+}
+
 type Props = ComponentProps<"input"> & {
   id: string;
   label: string;

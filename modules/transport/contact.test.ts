@@ -4,7 +4,7 @@ import { findRows, NO_FILTER, toCsv } from "../../lib/rows.ts";
 import { readContact } from "./contact.ts";
 import { SAMPLE_PARTIES } from "./sample.ts";
 import { SAMPLE_TRANSPORTERS } from "./transporters/sample.ts";
-import { formatVehicle, readDriver, readTransporter, readVehicle } from "./transporters/transporter.ts";
+import { formatVehicle, readTransporter, readVehicle } from "./transporters/transporter.ts";
 
 const good = { name: "New Mills", phone: "98765 43210", city: "Burdwan" };
 const keys = (errors: Record<string, string>) => Object.keys(errors).sort();
@@ -46,14 +46,15 @@ test("a vehicle number is checked and belongs to one transporter", () => {
   assert.equal(formatVehicle("WB41A1234"), "WB 41 A 1234");
 });
 
-test("a driver needs a name and phone, and a licence belongs to one transporter", () => {
+test("a vehicle's driver is optional, and a licence belongs to one transporter", () => {
   const [a, b] = SAMPLE_TRANSPORTERS;
-  const read = (form: Record<string, string>) => keys(readDriver({ name: "Test", phone: "9876543210", ...form }, undefined, a, SAMPLE_TRANSPORTERS).errors);
+  const read = (form: Record<string, string>) => keys(readVehicle({ number: "WB41Z9999", type: "Trailer", tyres: "12", tonnes: "21", ...form }, undefined, a, SAMPLE_TRANSPORTERS).errors);
   assert.deepEqual(read({}), []);
-  assert.deepEqual(read({ name: "", phone: "1" }), ["name", "phone"]);
-  assert.deepEqual(read({ licence: "WB41 20200099999" }), []);
-  assert.deepEqual(read({ licence: "12" }), ["licence"]);
-  assert.deepEqual(read({ licence: b.drivers[0].licence }), ["licence"]);
+  assert.deepEqual(read({ driver: "Ravi" }), []);
+  assert.deepEqual(read({ driverPhone: "9876543210" }), ["driver"]);
+  assert.deepEqual(read({ driver: "Ravi", driverPhone: "1", licence: "12" }), ["driverPhone", "licence"]);
+  assert.deepEqual(read({ driver: "Ravi", licence: b.vehicles[0].licence }), ["licence"]);
+  assert.deepEqual(read({ driver: "Ravi", licence: a.vehicles[0].licence }), []); // one driver, two lorries
 });
 
 test("search, status, dates and sort work together", () => {

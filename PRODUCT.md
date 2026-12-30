@@ -19,6 +19,8 @@ Joy Guru Transport is a middleman. A party (a company) gives it a transport orde
 
 One lorry can carry up to six loads. Each load has its own party, material, weight, pickup and drop, and one party can have several loads. The booking still has one brokerage.
 
+A vehicle and its driver are one record under the transporter. A booking starts from the vehicle number, which fills in the transporter, driver and brokerage. It keeps its own copy of the driver, so another driver can be typed for one trip.
+
 Brokerage is a fixed amount per trip, set by the lorry's tyres and tonne capacity on the Brokerage Rates screen. Staff can change a rate at any time, and can change the amount on a single booking. A booking keeps the amount it was saved with.
 
 Joy Guru Trader buys cement from suppliers and sells it to direct customers, sub dealers and retailers, for cash or on credit. It keeps no stock. GST is switched on or off on each bill, and Settings can turn it off for all new bills. GST sales are numbered GST/26-27/001 and the others INV/26-27/001, from 1 each financial year. A payment is one sum: it clears the opening balance, then the oldest bills, and anything over is an advance. Sales are not linked to purchases, so gross profit is sales less purchases for a period, before GST.
@@ -32,7 +34,8 @@ Joy Guru Trader buys cement from suppliers and sells it to direct customers, sub
 - Entries are reversed, never silently deleted.
 - Both businesses are saved in MySQL through the API. Trader's tables start with `trade_`.
 - A wrong Trader bill is cancelled, never deleted, so its number stays used.
-- WhatsApp is a trial of Baileys, an unofficial library. The owner links one spare number in Trader's Settings, and Send uses it whoever is logged in. WhatsApp can block that number. Without a link, or if it fails, the message opens in the staff member's own WhatsApp. Nothing goes until someone presses Send. The login is kept in the `whatsapp_login` table, so treat a copy of the database like a password.
+- WhatsApp is a trial of Baileys, an unofficial library. Trader and Transport each link their own spare number: Trader in Settings, Transport on its WhatsApp page. Only the owner links them, and they send whoever is logged in. WhatsApp can block those numbers. Without a link, a message opens in the staff member's own WhatsApp. In Trader, nothing goes until someone presses Send.
+- Transport's WhatsApp page has message templates: who gets each one (party, transporter, driver or another number), when it goes (booking added, lorry booked, lorry left, delivered, brokerage received, days after delivery while brokerage is pending, or only by hand), its text, and whether it is active. Active ones go by themselves. Parties and drivers can never be sent brokerage, and a party sees only its own loads. A booking, step or payment dated more than 3 days ago sends nothing, so typing in old records messages nobody. Every message is kept in Sent messages, where one that failed can be sent again. The login is kept in the `whatsapp_login` table, so treat a copy of the database like a password.
 - The API runs inside Next.js (`pages/api/[...path].ts`), so there is one program and one port.
 - `npm run set-password` needs a command line. On web hosting, the first owner's password comes from `FIRST_PASSWORD`. See HOSTINGER.md.
 - Passwords are saved as salted scrypt hashes. A login lasts 12 hours in an HttpOnly cookie, and the database keeps only a hash of it. Five wrong passwords lock that account's login for 15 minutes. The backend checks the login and role on every request.

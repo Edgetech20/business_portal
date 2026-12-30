@@ -9,6 +9,7 @@ import { rupees } from "@/lib/format";
 import { NotFound } from "../contacts";
 import { useTransport } from "../store";
 import { account, openItems, statement, tripRef, type Entry } from "./ledger";
+import { formatVehicle } from "../transporters/transporter";
 import { Cards } from "./cards";
 import { shortDate } from "./ledger-page";
 import { PaymentForm, PaymentName, ReverseButton } from "./payment-form";
@@ -28,6 +29,7 @@ export function StatementPage({ id }: { id: number }) {
   const columns: Column<Entry>[] = [
     { label: "Entry", cell: ({ title, trip, payment }) => (payment ? <PaymentName payment={payment} /> : trip ? <Link href={`/transport/transport-bookings/${trip}?tab=brokerage`} className="text-primary-deep hover:underline">{title}</Link> : title), value: ({ title }) => title },
     { label: "Date", cell: ({ date }) => (date ? shortDate(date) : ""), value: ({ date }) => date },
+    { label: "Vehicle no.", cell: ({ vehicle }) => formatVehicle(vehicle), value: ({ vehicle }) => formatVehicle(vehicle) },
     { label: "Details", cell: ({ detail }) => detail, value: ({ detail }) => detail },
     { label: "Brokerage", cell: (row) => blank(row.earned), value: (row) => row.earned, right: true },
     { label: "Received", cell: (row) => blank(row.received), value: (row) => row.received, right: true },
@@ -53,6 +55,7 @@ export function StatementPage({ id }: { id: number }) {
         columns={columns}
         name={({ title }) => title}
         emptyHint=""
+        search={{ hint: "Search entry or vehicle", text: ({ title, detail, vehicle }) => [title, detail, vehicle, formatVehicle(vehicle)].join(" ") }}
         exportName={`ledger-${transporter.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
         onAdd={items.length ? () => setPaying(true) : undefined}
         addLabel="Record payment"

@@ -1,6 +1,6 @@
-import { text, type Errors } from "../contact.ts";
+import { code, text, type Errors } from "../contact.ts";
 import { MODES, paymentRef, routeOf, tripRef, type Payment, type Trip, type TripMoney } from "../ledger/ledger.ts";
-import { formatVehicle, type Transporter } from "../transporters/transporter.ts";
+import { findLorry, formatVehicle, readDriverPhone, type Transporter } from "../transporters/transporter.ts";
 
 type Form = Record<string, string>;
 const inr = new Intl.NumberFormat("en-IN");
@@ -20,12 +20,16 @@ export const ending = (i: number) => (i ? String(i + 1) : "");
 
 /**
  * Checks an order and the lorry booked for it. `current` is the booking being edited, with the brokerage already received on it.
+ * The vehicle number decides whose lorry it is.
  * Each load has its own party, goods and route. The first load's fields have plain names, and the others' end in their number, as in partyId2.
  */
 export function readBooking(form: Form, current: TripMoney | undefined, transporters: Transporter[], now: string) {
   const errors: Errors = {};
   const received = current?.received ?? 0;
-  const transporterId = Number(form.transporterId) || 0;
+  const number = code(form, "vehicle");
+  const kept = Boolean(number) && number === current?.vehicle; // it stays with who it was booked from
+  const lorry = findLorry(number, transporters);
+  const transporterId = kept ? current!.transporterId : lorry?.transporter.id ?? 0;
   const ends = Array.from({ length: MAX_LOADS }, (_, i) => ending(i)).filter((end) => !end || form[`partyId${end}`] !== undefined);
   const loads = ends.map((end) => ({
     partyId: Number(form[`partyId${end}`]) || 0,
@@ -41,8 +45,9 @@ export function readBooking(form: Form, current: TripMoney | undefined, transpor
     date: form.date ?? "",
     loads,
     transporterId,
-    vehicle: transporterId ? (form.vehicle ?? "") : "",
-    driverId: transporterId ? Number(form.driverId) || 0 : 0,
+    vehicle: transporterId ? number : "",
+    driver: transporterId ? text(form, "driver") : "",
+    driverPhone: transporterId ? readDriverPhone(form, errors) : "",
     brokerage: transporterId ? brokerage : 0,
   };
 
@@ -56,14 +61,11 @@ export function readBooking(form: Form, current: TripMoney | undefined, transpor
   else if (booking.date > now) errors.date = "The date cannot be in the future.";
   else if (current?.started && booking.date > current.started) errors.date = "The lorry left before this date.";
 
-  if (current && received > 0 && transporterId !== current.transporterId) errors.transporterId = "This transporter has already paid brokerage for this booking.";
-  else if (!transporterId && current && current.status !== "Pending") errors.transporterId = "The lorry has already left.";
-  else if (transporterId) {
-    const transporter = transporters.find(({ id }) => id === transporterId);
-    const kept = transporterId === current?.transporterId && booking.vehicle === current.vehicle;
-    if (!transporter?.vehicles.length) errors.vehicle = "Add a vehicle to this transporter first.";
-    else if (!booking.vehicle || (!kept && !transporter.vehicles.some(({ number }) => number === booking.vehicle))) errors.vehicle = "Choose the vehicle.";
-    if (booking.driverId && !transporter?.drivers.some(({ id }) => id === booking.driverId)) errors.driverId = "Choose one of this transporter's drivers.";
+  if (number && !transporterId) errors.vehicle = "No transporter has this vehicle. Add it under Transporters first.";
+  else if (current && received > 0 && transporterId !== current.transporterId) errors.vehicle = "Brokerage is already received for this booking, so the lorry must be from the same transporter.";
+  else if (!number && current && current.status !== "Pending") errors.vehicle = "The lorry has already left.";
+  else if (number) {
+    if (!kept && !(lorry!.vehicle.active && lorry!.transporter.active)) errors.vehicle = `This vehicle or ${lorry!.transporter.name} is marked inactive.`;
     if (!Number.isInteger(brokerage) || brokerage < 0) errors.brokerage = "Enter a whole amount in rupees.";
     else if (brokerage < received) errors.brokerage = `₹${inr.format(received)} is already received.`;
   }
@@ -80,7 +82,7 @@ export const nextStep = (trip: Trip) => STEPS[trip.status];
 
 /** Why the lorry cannot leave yet, or nothing if it can. */
 export function whyNotStart(trip: Trip, trips: Trip[]) {
-  if (!trip.transporterId) return "No lorry is booked yet. Edit the booking and choose a transporter and vehicle first.";
+  if (!trip.transporterId) return "No lorry is booked yet. Edit the booking and enter the vehicle number first.";
   const other = trips.find(({ id, vehicle, status }) => id !== trip.id && status === "In transit" && vehicle === trip.vehicle);
   return other ? `${formatVehicle(trip.vehicle)} is still on the road for ${tripRef(other.id)}. Mark that one delivered first.` : "";
 }

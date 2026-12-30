@@ -1,18 +1,18 @@
 import { readContact } from "../../../modules/transport/contact.ts";
 import { whyKeepParty, whyKeepTransporter } from "../../../modules/transport/ledger/ledger.ts";
-import { formatVehicle, readDriver, readTransporter, readVehicle } from "../../../modules/transport/transporters/transporter.ts";
+import { formatVehicle, readTransporter, readVehicle } from "../../../modules/transport/transporters/transporter.ts";
 import { find, hasErrors, Refused, type Call, type Routes } from "../http.ts";
 
 const others = <Row extends { id: number }>(rows: Row[], id: number) => rows.filter((one) => one.id !== id);
 
-function readActive({ body }: Call) {
+export function readActive({ body }: Call) {
   const { ids, active } = body;
   if (!Array.isArray(ids) || !ids.every(Number.isInteger) || typeof active !== "boolean") throw new Refused(400, "Choose the records to change.");
   return { where: { id: { in: ids as number[] } }, data: { active } };
 }
 const noneSoFar = { id: 0 };
 
-/** Parties, and transporters with their vehicles and drivers. A transporter's opening balance is set once, when it is added. */
+/** Parties, and transporters with their vehicles. A transporter's opening balance is set once, when it is added. */
 export const contacts: Routes = {
   "POST /parties": async ({ form, db, lists }) => {
     const { contact, errors } = readContact(form, lists.parties, "party");
@@ -66,21 +66,5 @@ export const contacts: Routes = {
     const { number } = find(find(transporters, transporterId).vehicles, id);
     if (trips.some(({ vehicle }) => vehicle === number)) throw new Refused(409, `${formatVehicle(number)} is on a booking, so it cannot be deleted.`);
     return db.vehicle.delete({ where: { id }, select: { id: true } });
-  },
-
-  "POST /transporters/:id/drivers": async ({ ids: [transporterId], form, db, lists: { transporters } }) => {
-    const { driver, errors } = readDriver(form, undefined, find(transporters, transporterId), transporters);
-    return hasErrors(errors) ? { errors } : db.driver.create({ data: { ...driver, transporterId }, select: { id: true } });
-  },
-  "PUT /transporters/:id/drivers/:id": async ({ ids: [transporterId, id], form, db, lists: { transporters } }) => {
-    const transporter = find(transporters, transporterId);
-    find(transporter.drivers, id);
-    const { driver, errors } = readDriver(form, id, transporter, transporters);
-    return hasErrors(errors) ? { errors } : db.driver.update({ where: { id }, data: driver, select: { id: true } });
-  },
-  "DELETE /transporters/:id/drivers/:id": async ({ ids: [transporterId, id], db, lists: { transporters, trips } }) => {
-    const { name } = find(find(transporters, transporterId).drivers, id);
-    if (trips.some(({ driverId }) => driverId === id)) throw new Refused(409, `${name} is on a booking, so this driver cannot be deleted.`);
-    return db.driver.delete({ where: { id }, select: { id: true } });
   },
 };

@@ -67,7 +67,7 @@ const SECOND: Record<number, Load> = { 2202: { partyId: 2, material: "Rice", ton
 
 const MATERIALS = ["Cement", "Steel rods", "Rice"];
 export const SAMPLE_TRIPS: Trip[] = ROWS.map(([id, day, partyId, transporterId, to, brokerage, , status]) => ({
-  id, date: `2026-12-${day}`, transporterId, vehicle: SAMPLE_TRANSPORTERS[transporterId - 1]?.vehicles[0].number ?? "", driverId: transporterId ? 1 : 0,
+  id, date: `2026-12-${day}`, transporterId, vehicle: SAMPLE_TRANSPORTERS[transporterId - 1]?.vehicles[0].number ?? "", driver: SAMPLE_TRANSPORTERS[transporterId - 1]?.vehicles[0].driver ?? "", driverPhone: SAMPLE_TRANSPORTERS[transporterId - 1]?.vehicles[0].driverPhone ?? "",
   brokerage, status,
   loads: [{ partyId, material: MATERIALS[id % 3], tonnes: 10 + (id % 4) * 2, from: "Burdwan", to, loadAt: "", unloadAt: "" }, ...(SECOND[id] ? [SECOND[id]] : [])],
   started: status === "Pending" ? "" : `2026-12-${day}`, delivered: status === "Completed" ? `2026-12-${Math.min(day + 1, 24)}` : "",

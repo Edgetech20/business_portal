@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import type { PrismaClient } from "../../generated/client.ts";
 
-const { tools, whatsapp } = await import("./whatsapp.ts");
+const { office, tools, tradingWhatsapp: whatsapp } = await import("./whatsapp.ts");
 await import("qrcode"); // loaded now, so a busy computer does not use up the short idle time
 
 let opened = 0;
@@ -48,7 +48,7 @@ Object.assign(tools, { idle: 800, gap: 150, confirm: 300 });
 let phone = "9876543210";
 const rows = new Map<string, string>([["creds", JSON.stringify({ old: true })]]);
 const whatsappLogin = {
-  findUnique: async ({ where: { name } }: { where: { name: string } }) => (rows.has(name) ? { name, value: rows.get(name) } : null),
+  findUnique: async ({ where: { business_name: { business, name } } }: { where: { business_name: { business: string; name: string } } }) => (business === "trading" && rows.has(name) ? { name, value: rows.get(name) } : null),
   upsert: async ({ create: { name, value } }: { create: { name: string; value: string } }) => void rows.set(name, value),
   deleteMany: async () => rows.clear(),
 };
@@ -124,4 +124,9 @@ test("one linked number sends for everyone, and connects only to send", async ()
   await assert.rejects(send("no network"), /could not be reached/);
   next = "open";
   await send("network is back");
+
+  // Transport has its own number, so Trader's link is not its link
+  const transport = office("transport", "Transport", "on the WhatsApp page");
+  assert.equal((await transport.connection("GET ", prisma, true)).state, "off");
+  await assert.rejects(transport.send(prisma, "9876543210", "A", "from transport"), /not connected.*WhatsApp page/);
 });

@@ -17,7 +17,7 @@ async function save({ form, db, lists: { parties, transporters, payments } }: Ca
   });
   if (hasErrors(errors)) return { errors };
   const { loads, ...rest } = booking;
-  const data = { ...rest, date: toDate(rest.date), transporterId: rest.transporterId || null, driverId: rest.driverId || null };
+  const data = { ...rest, date: toDate(rest.date), transporterId: rest.transporterId || null };
   const rows = { create: loads.map((load, i) => ({ ...load, place: i + 1 })) };
   if (!current) return db.trip.create({ data: { ...data, status: "Pending", loads: rows }, select: { id: true } });
   await db.load.deleteMany({ where: { tripId: current.id } });

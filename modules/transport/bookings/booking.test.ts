@@ -6,19 +6,23 @@ import { SAMPLE_TRANSPORTERS } from "../transporters/sample.ts";
 import { activity, nextStep, readBooking, readDocument, readStep, stepBack, whyNotStart } from "./booking.ts";
 
 const NOW = "2026-12-24";
-const order = { partyId: "1", date: NOW, from: "Burdwan", to: "Kolkata", transporterId: "" };
-const lorry = { ...order, transporterId: "1", vehicle: SAMPLE_TRANSPORTERS[0].vehicles[1].number, driverId: "2", brokerage: "2,500" };
+const order = { partyId: "1", date: NOW, from: "Burdwan", to: "Kolkata" };
+const lorry = { ...order, vehicle: SAMPLE_TRANSPORTERS[0].vehicles[1].number, driver: "Ravi", driverPhone: "98765 43210", brokerage: "2,500" };
 const bad = (form: Record<string, string>, current?: Parameters<typeof readBooking>[1]) => Object.keys(readBooking(form, current, SAMPLE_TRANSPORTERS, NOW).errors);
 const trip = (id: number) => SAMPLE_TRIPS.find((one) => one.id === id)!;
 
 test("an order can be saved before its lorry is booked", () => {
-  const { booking, errors } = readBooking({ ...order, vehicle: "X", brokerage: "5" }, undefined, SAMPLE_TRANSPORTERS, NOW);
+  const { booking, errors } = readBooking({ ...order, vehicle: " ", brokerage: "5" }, undefined, SAMPLE_TRANSPORTERS, NOW);
   assert.deepEqual([errors, booking.vehicle, booking.brokerage], [{}, "", 0]);
   assert.deepEqual([bad(lorry), readBooking(lorry, undefined, SAMPLE_TRANSPORTERS, NOW).booking.brokerage], [[], 2500]);
   assert.deepEqual(bad({}), ["partyId", "from", "to", "date"]);
-  assert.deepEqual(bad({ ...lorry, vehicle: "", brokerage: "" }), ["vehicle", "brokerage"]);
+  assert.deepEqual(bad({ ...lorry, driverPhone: "12", brokerage: "" }), ["driverPhone", "brokerage"]);
   for (const brokerage of ["-1", "10.5", "abc"]) assert.deepEqual(bad({ ...lorry, brokerage }), ["brokerage"]);
-  assert.deepEqual(bad({ ...lorry, vehicle: SAMPLE_TRANSPORTERS[1].vehicles[0].number }), ["vehicle"]); // another transporter's lorry
+  // The number decides whose lorry it is, however it is typed
+  const { booking: typed } = readBooking({ ...lorry, vehicle: SAMPLE_TRANSPORTERS[1].vehicles[0].number.toLowerCase().replace("wb41", "wb 41-") }, undefined, SAMPLE_TRANSPORTERS, NOW);
+  assert.deepEqual([typed.transporterId, typed.vehicle, typed.driverPhone], [2, SAMPLE_TRANSPORTERS[1].vehicles[0].number, "9876543210"]);
+  assert.deepEqual(bad({ ...lorry, vehicle: "WB41Z9999" }), ["vehicle"]); // nobody's
+  assert.deepEqual(bad({ ...lorry, vehicle: SAMPLE_TRANSPORTERS[5].vehicles[0].number }), ["vehicle"]); // inactive
   assert.deepEqual(bad({ ...order, tonnes: "101", date: "2026-12-25" }), ["tonnes", "date"]);
 });
 
@@ -36,8 +40,8 @@ test("brokerage already received limits what can change", () => {
   assert.deepEqual(bad(same, current), []);
   assert.deepEqual(bad({ ...same, partyId: "1", brokerage: "1200" }, current), []); // parties owe nothing, so they can change
   assert.deepEqual(bad({ ...same, brokerage: "1199" }, current), ["brokerage"]);
-  assert.deepEqual(bad({ ...same, transporterId: "" }, current), ["transporterId"]);
-  assert.deepEqual(bad({ ...same, transporterId: "" }, { ...current, received: 0 }), ["transporterId"]); // already on the road
+  assert.deepEqual(bad({ ...same, vehicle: SAMPLE_TRANSPORTERS[1].vehicles[0].number }, current), ["vehicle"]);
+  assert.deepEqual(bad({ ...same, vehicle: "" }, { ...current, received: 0 }), ["vehicle"]); // already on the road
 });
 
 test("a trip starts only with a free lorry, then is delivered, in date order", () => {

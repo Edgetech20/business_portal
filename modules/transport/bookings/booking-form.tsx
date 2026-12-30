@@ -7,9 +7,10 @@ import { Field } from "@/components/ui/field";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { rupees } from "@/lib/format";
 import { rateFor } from "../brokerage/rates";
+import { code } from "../contact";
 import { today, tripRef, type Load, type Trip } from "../ledger/ledger";
 import { useTransport } from "../store";
-import { formatVehicle } from "../transporters/transporter";
+import { findLorry, formatVehicle, PLATE } from "../transporters/transporter";
 import { ending, MAX_LOADS } from "./booking";
 import { suggest } from "./map/places";
 import { RouteMap } from "./map/route-map";
@@ -22,8 +23,8 @@ const EMPTY: Typed = { key: 0, partyId: "", material: "", tonnes: "", from: "", 
 /** Adds an order, or edits one. The lorry can be chosen now or later. */
 export function BookingForm({ trip, onSaved, onClose }: { trip?: Trip; onSaved: (message: string, id: number) => void; onClose: () => void }) {
   const { parties, transporters, rates, send } = useTransport();
-  const [transporterId, setTransporterId] = useState(trip?.transporterId ?? 0);
-  const [vehicle, setVehicle] = useState(trip?.vehicle ?? "");
+  const [vehicle, setVehicle] = useState(formatVehicle(trip?.vehicle ?? "")); // as typed
+  const [driver, setDriver] = useState({ name: trip?.driver ?? "", phone: trip?.driverPhone ?? "" });
   const savedBrokerage = trip?.transporterId ? String(trip.brokerage) : "";
   const [brokerage, setBrokerage] = useState(savedBrokerage);
   const [loads, setLoads] = useState<Typed[]>(() => trip?.loads.map((load, key) => ({ ...load, key, partyId: String(load.partyId), tonnes: String(load.tonnes || "") })) ?? [EMPTY]);
@@ -33,28 +34,28 @@ export function BookingForm({ trip, onSaved, onClose }: { trip?: Trip; onSaved: 
     const timer = setTimeout(() => setMapped(loads), 450);
     return () => clearTimeout(timer);
   }, [loads]);
-  const transporter = transporters.find(({ id }) => id === transporterId);
-  const own = transporterId === trip?.transporterId;
-  const lorry = transporter?.vehicles.find(({ number }) => number === vehicle);
+  const number = plain(vehicle);
+  const found = findLorry(vehicle, transporters);
+  const lorry = found?.vehicle;
+  // A booking stays with the transporter it was booked from
+  const transporter = number && number === trip?.vehicle ? transporters.find(({ id }) => id === trip.transporterId) : found?.transporter;
   const rate = lorry && rateFor(lorry, rates);
   const weight = Math.round(loads.reduce((sum, { tonnes }) => sum + (Number(tonnes) || 0), 0) * 1000) / 1000;
   const over = lorry ? Math.round((weight - lorry.tonnes) * 1000) / 1000 : 0;
   // A new load starts on the last one's route, since most share it
   const addLoad = () => setLoads((all) => [...all, { ...all.at(-1)!, key: Math.max(...all.map(({ key }) => key)) + 1, partyId: "", material: "", tonnes: "" }]);
 
-  /** Fills in the fixed brokerage for the lorry. The booking's own amount comes back with its own lorry. */
-  function chooseLorry(owner: number, number: string) {
-    const chosen = transporters.find(({ id }) => id === owner)?.vehicles.find((one) => one.number === number);
-    const saved = owner === trip?.transporterId && number === trip?.vehicle;
-    setTransporterId(owner);
-    setVehicle(number);
+  /** Fills in the lorry's driver and fixed brokerage. The booking's own details come back with its own lorry. */
+  function typeVehicle(typed: string) {
+    const chosen = findLorry(typed, transporters)?.vehicle;
+    const saved = plain(typed) === trip?.vehicle;
+    setVehicle(chosen ? formatVehicle(chosen.number) : typed);
+    if (plain(typed) === number) return; // only a space or a dash
+    setDriver(saved ? { name: trip.driver, phone: trip.driverPhone } : { name: chosen?.driver ?? "", phone: chosen?.driverPhone ?? "" });
     setBrokerage(saved ? savedBrokerage : String((chosen && rateFor(chosen, rates)?.amount) ?? ""));
   }
 
-  // Inactive ones are left out, except where this booking already uses them
-  const vehicles = (transporter?.vehicles ?? []).filter(({ active, number }) => active || (own && number === trip?.vehicle)).map(({ number, type, tyres, tonnes }): [string, string] => [number, `${formatVehicle(number)}, ${type}, ${tyres} tyres, ${tonnes} t`]);
-  if (own && trip?.vehicle && !vehicles.some(([number]) => number === trip.vehicle)) vehicles.push([trip.vehicle, formatVehicle(trip.vehicle)]);
-  const drivers = (transporter?.drivers ?? []).filter(({ active, id }) => active || (own && id === trip?.driverId));
+  const lorries = transporters.filter(({ active }) => active).flatMap(({ name, vehicles }) => vehicles.filter(({ active }) => active).map((one) => ({ ...one, owner: name })));
   const pick = (list: { id: number; name: string; active: boolean }[], ...current: (number | undefined)[]) => list.filter(({ active, id }) => active || current.includes(id)).map(({ id, name }): [string, string] => [String(id), name]);
 
   async function save(values: FormValues) {
@@ -78,7 +79,6 @@ export function BookingForm({ trip, onSaved, onClose }: { trip?: Trip; onSaved: 
           // The loads after it move up a number, so messages would sit on the wrong one
           loads.forEach((_, i) => LOAD_FIELDS.forEach((name) => field(name + ending(i)).onChange()));
         }
-        const choice = field("transporterId");
         const vehicleField = field("vehicle");
         const brokerageField = field("brokerage");
         return (
@@ -137,25 +137,29 @@ export function BookingForm({ trip, onSaved, onClose }: { trip?: Trip; onSaved: 
               )}
             </div>
             <Group icon="truck" title="Lorry" className="sm:grid-cols-2">
-              <SelectField
-                {...choice}
-                label="Transporter"
-                defaultValue={trip?.transporterId ? String(trip.transporterId) : ""}
-                onChange={(value) => {
-                  choice.onChange();
-                  const owner = Number(value);
-                  chooseLorry(owner, owner === trip?.transporterId ? trip.vehicle : "");
+              <Field
+                {...vehicleField}
+                label="Vehicle number"
+                value={vehicle}
+                onChange={(event) => {
+                  for (const name of ["vehicle", "driver", "driverPhone", "brokerage"]) field(name).onChange();
+                  typeVehicle(event.target.value);
                 }}
-                options={[["", "Book the lorry later"], ...pick(transporters, trip?.transporterId)]}
+                icon="search"
+                list="lorries"
+                maxLength={20}
+                className="uppercase"
+                hint={!number ? "Leave empty to book the lorry later." : !transporter && PLATE.test(number) ? "No transporter has this vehicle. Add it under Transporters first." : undefined}
               />
+              {/* Found by the number with or without spaces, or by the transporter */}
+              <datalist id="lorries">
+                {lorries.map((one) => <option key={one.number} value={one.number}>{`${formatVehicle(one.number)}, ${one.owner}, ${one.tyres} tyres, ${one.tonnes} t`}</option>)}
+              </datalist>
+              <Field id="form-transporter" label="Transporter" value={transporter?.name ?? ""} placeholder="Filled in from the vehicle" disabled />
               {transporter && (
                 <>
-                  <SelectField key={`v${transporterId}`} {...vehicleField} label="Vehicle" defaultValue={vehicle} onChange={(number) => {
-                    vehicleField.onChange();
-                    brokerageField.onChange();
-                    chooseLorry(transporterId, number);
-                  }} options={[["", "Choose a vehicle"], ...vehicles]} />
-                  <SelectField key={`d${transporterId}`} {...field("driverId")} label="Driver" defaultValue={own && trip?.driverId ? String(trip.driverId) : ""} options={[["", "Not known yet"], ...drivers.map(({ id, name }): [string, string] => [String(id), name])]} />
+                  <Field {...field("driver")} label="Driver name" value={driver.name} onChange={(event) => { field("driver").onChange(); setDriver({ ...driver, name: event.target.value }); }} maxLength={60} />
+                  <Field {...field("driverPhone")} label="Driver phone" type="tel" value={driver.phone} onChange={(event) => { field("driverPhone").onChange(); setDriver({ ...driver, phone: event.target.value }); }} maxLength={16} />
                   <Field
                     {...brokerageField}
                     value={brokerage}
@@ -177,6 +181,9 @@ export function BookingForm({ trip, onSaved, onClose }: { trip?: Trip; onSaved: 
     </FormDialog>
   );
 }
+
+/** A vehicle number as it is saved. */
+const plain = (typed: string) => code({ typed }, "typed");
 
 /** White card holding related fields. */
 export const Group = ({ icon, title, className, action, children }: { icon: IconName; title: string; className: string; action?: ReactNode; children: ReactNode }) => (

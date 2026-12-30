@@ -11,6 +11,7 @@ import type { Lists as TradeLists } from "../../modules/trading/lists.ts";
 import { TITLES, type Logs } from "../../modules/logs/log.ts";
 import { ORIGINAL, type Site } from "../../modules/website/content.ts";
 import { billMoney } from "../../modules/trading/payments/payment.ts";
+import type { SentMessage } from "../../modules/transport/whatsapp/message.ts";
 import { account, today, tripMoney } from "../../modules/transport/ledger/ledger.ts";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -36,6 +37,8 @@ before(async () => {
   for (const table of [prisma.payment, prisma.trip, prisma.transporter, prisma.party, prisma.rate, prisma.expense] as { deleteMany: () => Promise<unknown> }[]) await table.deleteMany();
   await prisma.tradePayment.updateMany({ data: { reversesId: null } });
   for (const table of [prisma.tradePayment, prisma.tradeBill, prisma.tradeContact, prisma.tradeProduct, prisma.tradeBusiness] as { deleteMany: () => Promise<unknown> }[]) await table.deleteMany();
+  await prisma.whatsappTemplate.updateMany({ data: { active: false } });
+  await prisma.whatsappTemplate.deleteMany({ where: { name: { in: ["Booked", "Due"] } } });
   await prisma.user.deleteMany();
   await prisma.log.deleteMany();
   await prisma.user.create({ data: { name: "Admin", username: "admin", phone: "", role: "SUPER_ADMIN", password: await hash("owner pass"), active: true } });
@@ -73,24 +76,25 @@ const money = async (id: number) => {
 test("the sample records come back as the screens expect them", async () => {
   const { SAMPLE_PARTIES, SAMPLE_PAYMENTS, SAMPLE_TRIPS, SAMPLE_RATES, SAMPLE_EXPENSES } = await import("../../modules/transport/sample.ts");
   const found = await lists();
-  const noDriver = <Row extends { driverId: number }>(rows: Row[]) => rows.map((row) => ({ ...row, driverId: Boolean(row.driverId) }));
   assert.deepEqual([found.parties, found.payments, found.rates, found.expenses], [SAMPLE_PARTIES, SAMPLE_PAYMENTS, SAMPLE_RATES, SAMPLE_EXPENSES]);
-  assert.deepEqual(noDriver(found.trips), noDriver(SAMPLE_TRIPS.toSorted((a, b) => a.id - b.id)));
+  assert.deepEqual(found.trips, SAMPLE_TRIPS.toSorted((a, b) => a.id - b.id));
   assert.equal(await seed(prisma), false); // never twice
 });
 
 test("a shared lorry is booked, paid, reversed, delivered and kept", async () => {
   const { transporters } = await lists();
-  const { id: owner, vehicles, drivers } = transporters[3];
-  const bad = await send("POST", "/trips", { ...order, partyId: "", transporterId: String(owner), vehicle: "X", brokerage: "" });
-  assert.deepEqual([bad.status, bad.bad], [422, ["partyId", "vehicle", "brokerage"]]);
+  const { id: owner, vehicles } = transporters[3];
+  const bad = await send("POST", "/trips", { ...order, partyId: "", vehicle: vehicles[0].number, brokerage: "" });
+  assert.deepEqual([bad.status, bad.bad], [422, ["partyId", "brokerage"]]);
+  assert.deepEqual((await send("POST", "/trips", { ...order, vehicle: "X" })).bad, ["vehicle"]);
   assert.deepEqual((await send("POST", "/trips", { ...order, partyId: "999" })).bad, ["partyId"]);
 
-  const full = { ...order, partyId2: "2", material2: "Rice", from2: "Durgapur", to2: "Howrah", transporterId: String(owner), vehicle: vehicles[0].number, driverId: String(drivers[0].id), brokerage: "1500" };
-  assert.deepEqual((await send("POST", "/trips", { ...full, driverId: String(transporters[0].drivers[0].id) })).bad, ["driverId"]);
+  const full = { ...order, partyId2: "2", material2: "Rice", from2: "Durgapur", to2: "Howrah", vehicle: vehicles[0].number, driver: "Ravi", driverPhone: "9000022222", brokerage: "1500" };
+  assert.deepEqual((await send("POST", "/trips", { ...full, driverPhone: "1" })).bad, ["driverPhone"]);
   const { id, status } = await send("POST", "/trips", full);
   assert.equal(status, 200);
   const saved = await money(id);
+  assert.deepEqual([saved.transporterId, saved.driver], [owner, "Ravi"]);
   assert.deepEqual([saved.date, saved.brokerage, saved.loads.map(({ partyId }) => partyId), saved.status], ["2026-12-24", 1500, [1, 2], "Pending"]);
 
   const pay = { transporterId: String(owner), trip: String(id), amount: "1,000", date: today(), mode: "UPI" };
@@ -107,7 +111,7 @@ test("a shared lorry is booked, paid, reversed, delivered and kept", async () =>
   assert.equal((await send("PUT", `/trips/${id}`, { ...full, partyId2: "1" })).status, 200);
   assert.deepEqual((await money(id)).loads.map(({ partyId, from, to }) => [partyId, from, to]), [[1, "Burdwan", "Kolkata"], [1, "Durgapur", "Howrah"]]);
   assert.deepEqual((await send("PUT", `/trips/${id}`, { ...full, partyId2: "999" })).bad, ["partyId2"]);
-  assert.deepEqual((await send("PUT", `/trips/${id}`, { ...order, transporterId: "" })).bad, ["transporterId"]);
+  assert.deepEqual((await send("PUT", `/trips/${id}`, { ...full, vehicle: transporters[0].vehicles[0].number })).bad, ["vehicle"]);
   assert.deepEqual((await send("PUT", `/trips/${id}`, { ...full, brokerage: "999" })).bad, ["brokerage"]);
 
   assert.equal((await send("DELETE", `/trips/${id}`)).status, 409);
@@ -130,7 +134,7 @@ test("a shared lorry is booked, paid, reversed, delivered and kept", async () =>
 
 test("two people cannot both take the last of what is left", async () => {
   const { id: owner, vehicles } = (await lists()).transporters[3];
-  const { id } = await send("POST", "/trips", { ...order, transporterId: String(owner), vehicle: vehicles[0].number, brokerage: "1500" });
+  const { id } = await send("POST", "/trips", { ...order, vehicle: vehicles[0].number, brokerage: "1500" });
   const pay = { transporterId: String(owner), trip: String(id), amount: "1500", date: today(), mode: "Cash" };
   const replies = await Promise.all([1, 2, 3].map(() => send("POST", "/payments", pay)));
   assert.deepEqual(replies.map(({ status }) => status).sort(), [200, 409, 409]);
@@ -160,11 +164,9 @@ test("parties and transporters are added, changed and kept while in use", async 
   const vehicle = await send("POST", `/transporters/${owner.id}/vehicles`, lorry);
   assert.deepEqual((await send("POST", "/transporters/1/vehicles", lorry)).bad, ["number"]);
   assert.equal((await send("PUT", `/transporters/1/vehicles/${vehicle.id}`, lorry)).status, 404); // belongs to someone else
-  await send("PUT", `/transporters/${owner.id}/vehicles/${vehicle.id}`, { ...lorry, tyres: "14" });
-  const driver = await send("POST", `/transporters/${owner.id}/drivers`, { name: "Ravi", phone: "9000022222" });
+  await send("PUT", `/transporters/${owner.id}/vehicles/${vehicle.id}`, { ...lorry, tyres: "14", driver: "Ravi", driverPhone: "9000022222" });
   const fleet = (await lists()).transporters.find((one) => one.id === owner.id)!;
-  assert.deepEqual([fleet.vehicles[0].number, fleet.vehicles[0].tyres, fleet.vehicles[0].tonnes, fleet.drivers[0].name], ["WB41Z9999", 14, 21.5, "Ravi"]);
-  assert.equal((await send("DELETE", `/transporters/${owner.id}/drivers/${driver.id}`)).status, 200);
+  assert.deepEqual([fleet.vehicles[0].number, fleet.vehicles[0].tyres, fleet.vehicles[0].tonnes, fleet.vehicles[0].driver], ["WB41Z9999", 14, 21.5, "Ravi"]);
   const { vehicles } = (await lists()).transporters[0];
   assert.equal((await send("DELETE", `/transporters/1/vehicles/${vehicles[0].id}`)).status, 409); // on a booking
   assert.equal((await send("DELETE", `/transporters/${owner.id}`)).status, 200);
@@ -341,6 +343,60 @@ test("a route follows the road between two towns", async () => {
   assert.deepEqual([await route("Nowhere at all", "Kolkata"), await route("Kolkata", "Kolkata"), await route("Port Blair", "Kolkata")], [null, null, null]);
 });
 
+test("WhatsApp messages go by their templates, once, and never to the wrong person", async () => {
+  const messages = async (): Promise<SentMessage[]> => (await ask(`${base}/messages`)).json();
+  /** Nothing is linked here, so each ends up as not sent. */
+  const settled = async (count: number) => {
+    for (let tries = 0; tries < 200; tries++) {
+      const all = await messages();
+      if (all.length === count && all.every(({ status }) => status === "Failed" || status === "Opened")) return all;
+      await new Promise((done) => setTimeout(done, 25));
+    }
+    return assert.fail(JSON.stringify(await messages()));
+  };
+  const { transporters, parties } = await lists();
+  const template = { name: "Booked", event: "booked", recipient: "party", message: "{name}: {vehicle}, {route}", active: "no" };
+  assert.deepEqual((await send("POST", "/templates", { ...template, message: "Pay {brokerage}" })).bad, ["message"]);
+  const { id } = await send("POST", "/templates", template);
+  assert.deepEqual((await send("POST", "/templates", template)).bad, ["name"]);
+  const now = { ...order, date: today(), partyId2: "2", from2: "Durgapur", to2: "Howrah" };
+  const lorry = { vehicle: transporters[4].vehicles[0].number, driver: "Ravi", driverPhone: "9000022222", brokerage: "900" };
+  await send("POST", "/trips", { ...now, ...lorry });
+  assert.equal((await messages()).length, 0); // off
+
+  await send("PUT", "/templates/active", { ids: [id], active: true });
+  const trip = await send("POST", "/trips", now);
+  assert.equal((await messages()).length, 0); // no lorry yet
+  await send("PUT", `/trips/${trip.id}`, { ...now, ...lorry });
+  const [second, first] = await settled(2);
+  const plate = lorry.vehicle.match(/[A-Z]+|\d+/g)!.join(" ");
+  assert.deepEqual([first.name, first.phone, first.text], [parties[0].name, parties[0].phone, `${parties[0].contact}: ${plate}, Burdwan to Kolkata`]);
+  assert.equal(second.text, `${parties[1].contact}: ${plate}, Durgapur to Howrah`); // each party sees its own load only
+  assert.match(first.problem, /not connected/);
+
+  assert.equal((await send("POST", `/messages/${first.id}/retry`)).status, 200);
+  await settled(2);
+  const write = { templateId: String(id), phone: parties[0].phone, message: "Hello", own: "yes" };
+  assert.equal((await send("POST", `/trips/${trip.id}/messages`, { ...write, phone: "9999999999" })).status, 409); // nobody on this booking
+  assert.equal((await send("POST", `/trips/${trip.id}/messages`, write)).status, 200);
+  const [opened] = await settled(3);
+  assert.deepEqual([opened.status, opened.text], ["Opened", "Hello"]);
+  assert.equal((await send("POST", `/messages/${opened.id}/retry`)).status, 409);
+
+  // A reminder is written once for each booking
+  const { createOutbox } = await import("./transport/outbox.ts");
+  const { readLists } = await import("./transport/lists.ts");
+  const sent: string[] = [];
+  const outbox = createOutbox(prisma, async (_, phone, _name, text) => void sent.push(`${phone} ${text}`), readLists);
+  await send("PUT", "/templates/active", { ids: [id], active: false });
+  for (let step = 0; step < 2; step++) await send("POST", `/trips/${trip.id}/step`, { date: today() });
+  await send("POST", "/templates", { name: "Due", event: "pending", recipient: "transporter", days: "0", time: "00:00", message: "{booking} {pending}" });
+  await outbox.tick();
+  await outbox.tick();
+  assert.deepEqual(sent.filter((one) => one.includes(`TB-${trip.id} `)), [`${transporters[4].phone} TB-${trip.id} ₹900`]);
+  await prisma.whatsappTemplate.deleteMany({ where: { name: { in: ["Booked", "Due"] } } });
+});
+
 test("requests that are not from the screens are refused", async () => {
   const post = (body: string, type: string) => ask(`${base}/expenses`, { method: "POST", headers: { "content-type": type }, body });
   assert.deepEqual([(await post("{}", "text/plain")).status, (await post("[", "application/json")).status, (await post("[]", "application/json")).status], [415, 400, 400]);
@@ -352,7 +408,7 @@ test("requests that are not from the screens are refused", async () => {
 test("logins, changes, messages and errors are logged, for the owner only", async () => {
   const logs = async (as = cookie) => fetch(new URL(`/api/logs?from=${today()}&to=${today()}`, base), { headers: { cookie: as } });
   const last = async (count = 1) => ((await (await logs()).json()) as Logs).logs.slice(0, count);
-  const routes = { transport: { ...(await import("./transport/contacts.ts")).contacts, ...(await import("./transport/bookings.ts")).bookings, ...(await import("./transport/money.ts")).money }, trading: (await import("./trading/trading.ts")).trading, account: accountRoutes, website: (await import("./website/website.ts")).website };
+  const routes = { transport: { ...(await import("./transport/contacts.ts")).contacts, ...(await import("./transport/bookings.ts")).bookings, ...(await import("./transport/money.ts")).money, ...(await import("./transport/outbox.ts")).messages }, trading: (await import("./trading/trading.ts")).trading, account: accountRoutes, website: (await import("./website/website.ts")).website };
   for (const [area, all] of Object.entries(routes)) assert.deepEqual(Object.keys(TITLES[area]).sort(), Object.keys(all).sort(), area);
 
   const { id } = await send("POST", "/parties", { name: "Log Party", phone: "9876543210", city: "Burdwan" });
@@ -448,14 +504,15 @@ test("the owner changes the website, and anyone can read it", async () => {
 
 test("the WhatsApp login comes back from the database exactly as it was", async () => {
   const library = await import("baileys");
-  const { readLogin } = await import("./trading/whatsapp-login.ts");
+  const { readLogin } = await import("./whatsapp/whatsapp-login.ts");
   await prisma.whatsappLogin.deleteMany();
-  const first = await readLogin(prisma, library);
+  const first = await readLogin(prisma, library, "transport");
   const key = library.initAuthCreds().signedIdentityKey;
   // More than one at once, names that differ only in capitals, and as many as WhatsApp makes at a new link
   const many = Object.fromEntries(Array.from({ length: 812 }, (_, i) => [String(i), key]));
   await Promise.all([first.saveCreds(), first.state.keys.set({ "pre-key": many }), first.state.keys.set({ session: { aB: Buffer.from([1, 255]), Ab: Buffer.from([2]) } }), first.state.keys.set({ "app-state-sync-key": { "x/+=": { keyData: Buffer.from([9]) } } })]);
-  const again = await readLogin(prisma, library);
+  const again = await readLogin(prisma, library, "transport");
+  assert.notDeepEqual((await readLogin(prisma, library, "trading")).state.creds.noiseKey, again.state.creds.noiseKey); // the other number has its own
   assert.deepEqual(again.state.creds, JSON.parse(JSON.stringify(first.state.creds, library.BufferJSON.replacer), library.BufferJSON.reviver));
   const { aB, Ab } = await again.state.keys.get("session", ["aB", "Ab", "none"]);
   assert.deepEqual([[...aB], [...Ab], Object.keys(await again.state.keys.get("pre-key", ["0", "811", "812"]))], [[1, 255], [2], ["0", "811"]]);

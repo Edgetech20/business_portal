@@ -8,13 +8,10 @@ export async function seed(prisma: PrismaClient) {
   if ((await prisma.party.count()) + (await prisma.transporter.count()) + (await prisma.trip.count()) + (await prisma.rate.count()) + (await prisma.expense.count())) return false;
   await prisma.$transaction(async (db) => {
     await db.party.createMany({ data: SAMPLE_PARTIES });
-    const firstDriver = new Map<number, number>();
-    for (const { vehicles, drivers, ...transporter } of SAMPLE_TRANSPORTERS) {
-      const strip = <Row extends { id: number }>(rows: Row[]) => rows.map(({ id: _, ...row }) => row);
-      const saved = await db.transporter.create({ data: { ...transporter, vehicles: { create: strip(vehicles) }, drivers: { create: strip(drivers) } }, include: { drivers: { orderBy: { id: "asc" } } } });
-      firstDriver.set(saved.id, saved.drivers[0].id);
+    for (const { vehicles, ...transporter } of SAMPLE_TRANSPORTERS) {
+      await db.transporter.create({ data: { ...transporter, vehicles: { create: vehicles.map(({ id: _, ...vehicle }) => vehicle) } } });
     }
-    for (const { loads, date, started, delivered, transporterId, driverId: _, ...trip } of SAMPLE_TRIPS)
+    for (const { loads, date, started, delivered, transporterId, ...trip } of SAMPLE_TRIPS)
       await db.trip.create({
         data: {
           ...trip,
@@ -22,7 +19,6 @@ export async function seed(prisma: PrismaClient) {
           started: started ? toDate(started) : null,
           delivered: delivered ? toDate(delivered) : null,
           transporterId: transporterId || null,
-          driverId: firstDriver.get(transporterId) ?? null,
           loads: { create: loads.map((load, i) => ({ ...load, place: i + 1 })) },
         },
       });

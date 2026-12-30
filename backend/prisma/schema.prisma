@@ -53,10 +53,15 @@ model Vehicle {
   tyres         Int
   tonnes        Float
   active        Boolean
+  /// Who drives it. Empty when not known.
+  driver        String      @default("") @db.VarChar(60)
+  driverPhone   String      @default("") @db.VarChar(10)
+  licence       String      @default("") @db.VarChar(20)
 
   @@map("vehicles")
 }
 
+/// No longer used: a driver is part of the vehicle now. Kept for drivers that matched no vehicle when they were joined.
 model Driver {
   id            Int         @id @default(autoincrement())
   transporterId Int
@@ -88,8 +93,12 @@ model Trip {
   transporter   Transporter? @relation(fields: [transporterId], references: [id], onDelete: Restrict)
   /// The number as it was when booked.
   vehicle       String       @db.VarChar(16)
-  driverId      Int?
-  driver        Driver?      @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  /// The driver as booked. Empty when not known.
+  driver        String       @default("") @db.VarChar(60)
+  driverPhone   String       @default("") @db.VarChar(10)
+  /// No longer used, see Driver.
+  oldDriverId   Int?         @map("driverId")
+  oldDriver     Driver?      @relation(fields: [oldDriverId], references: [id], onDelete: Restrict)
   /// Paid by the transporter.
   brokerage     Int
   status        String       @db.VarChar(12)
@@ -99,6 +108,7 @@ model Trip {
   loads         Load[]
   payments      Payment[]
   documents     Document[]
+  messages      WhatsappMessage[]
 
   @@map("trips")
 }
@@ -317,13 +327,54 @@ model TradeBusiness {
   @@map("trade_business")
 }
 
-/// The linked WhatsApp login. Anyone who can read this table can use that number.
+/// The linked WhatsApp logins, one for each business. Anyone who can read this table can use those numbers.
 /// Names tell capital letters apart: see the migration.
 model WhatsappLogin {
-  name  String @id @db.VarChar(191)
-  value String @db.MediumText
+  /// trading or transport
+  business String @default("trading") @db.VarChar(10)
+  name     String @db.VarChar(191)
+  value    String @db.MediumText
 
+  @@id([business, name])
   @@map("whatsapp_login")
+}
+
+/// A message Transport sends, to whom and when. The choices are in modules/transport/whatsapp/message.ts.
+model WhatsappTemplate {
+  id        Int     @id @default(autoincrement())
+  name      String  @unique @db.VarChar(60)
+  event     String  @db.VarChar(12)
+  recipient String  @db.VarChar(12)
+  /// Only when the recipient is another number.
+  phone     String  @db.VarChar(10)
+  /// Days after delivery and the time of day, for a reminder.
+  days      Int
+  time      String  @db.VarChar(5)
+  message   String  @db.Text
+  active    Boolean
+
+  @@map("whatsapp_templates")
+}
+
+/// Transport's messages, waiting and sent.
+model WhatsappMessage {
+  id         Int      @id @default(autoincrement())
+  /// When its status last changed.
+  at         DateTime @default(now())
+  tripId     Int
+  trip       Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  /// Not a relation, and `title` keeps the name, so messages stay when a template is deleted.
+  templateId Int
+  title      String   @db.VarChar(60)
+  name       String   @db.VarChar(100)
+  phone      String   @db.VarChar(10)
+  text       String   @db.Text
+  /// Waiting, Sending, Sent, Failed, or Opened in someone's own WhatsApp.
+  status     String   @db.VarChar(10)
+  problem    String   @db.VarChar(255)
+
+  @@index([status])
+  @@map("whatsapp_messages")
 }
 
 /// Who did what, and what went wrong. Only ever added to.

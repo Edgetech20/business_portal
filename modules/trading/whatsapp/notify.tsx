@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { secondaryClass } from "@/components/ui/button";
 import { FormDialog, type FormErrors } from "@/components/ui/dialog";
-import { inputClass } from "@/components/ui/field";
+import { TextArea } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { formatPhone } from "../../transport/contact";
 import { whatsapp } from "../../website/enquiry";
 import type { TradeContact } from "../lists";
 import { API, useTrading } from "../store";
-import { MAX_MESSAGE, type WhatsappStatus } from "./status";
+import { MAX_MESSAGE, type WhatsappStatus } from "../../whatsapp/status";
 
 /** Opens the message to read and change. With a number connected in Settings, Send sends it from there. Otherwise, or if that fails, it opens in the staff member's own WhatsApp. `row` is the small version for a table. */
 export function NotifyButton({ contact, message, notify, row }: { contact: TradeContact; message: () => string; notify: (text: string) => void; row?: boolean }) {
@@ -47,13 +47,11 @@ export function NotifyButton({ contact, message, notify, row }: { contact: Trade
             onClose={() => setWriting(undefined)}
           >
             {(field) => {
-              const { error, ...text } = field("text");
+              const text = field("text");
               return (
                 <div className="sm:col-span-2">
                   <p className="mb-4 text-body text-ink">To <strong className="font-semibold">{contact.name}</strong>, {formatPhone(contact.phone)}</p>
-                  <label htmlFor={text.id} className="mb-1.5 block text-cell font-medium text-ink">Message</label>
-                  <textarea {...text} defaultValue={message()} rows={12} maxLength={MAX_MESSAGE} aria-invalid={error ? true : undefined} className={`${inputClass} h-auto! w-full py-2.5 ${error ? "border-danger" : "border-field"}`} />
-                  <p aria-live="polite" className="text-helper text-danger">{error}</p>
+                  <TextArea {...text} label="Message" defaultValue={message()} rows={12} maxLength={MAX_MESSAGE} />
                   {writing === "portal" && <button type="button" onClick={() => openOwn((document.getElementById(text.id) as HTMLTextAreaElement).value)} className="mt-2 text-cell text-primary hover:underline">Open in my own WhatsApp instead</button>}
                 </div>
               );
