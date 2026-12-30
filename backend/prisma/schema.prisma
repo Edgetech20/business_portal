@@ -87,24 +87,24 @@ model Rate {
 }
 
 model Trip {
-  id            Int          @id @default(autoincrement())
-  date          DateTime     @db.Date
+  id            Int               @id @default(autoincrement())
+  date          DateTime          @db.Date
   transporterId Int?
-  transporter   Transporter? @relation(fields: [transporterId], references: [id], onDelete: Restrict)
+  transporter   Transporter?      @relation(fields: [transporterId], references: [id], onDelete: Restrict)
   /// The number as it was when booked.
-  vehicle       String       @db.VarChar(16)
+  vehicle       String            @db.VarChar(16)
   /// The driver as booked. Empty when not known.
-  driver        String       @default("") @db.VarChar(60)
-  driverPhone   String       @default("") @db.VarChar(10)
+  driver        String            @default("") @db.VarChar(60)
+  driverPhone   String            @default("") @db.VarChar(10)
   /// No longer used, see Driver.
-  oldDriverId   Int?         @map("driverId")
-  oldDriver     Driver?      @relation(fields: [oldDriverId], references: [id], onDelete: Restrict)
+  oldDriverId   Int?              @map("driverId")
+  oldDriver     Driver?           @relation(fields: [oldDriverId], references: [id], onDelete: Restrict)
   /// Paid by the transporter.
   brokerage     Int
-  status        String       @db.VarChar(12)
-  started       DateTime?    @db.Date
-  delivered     DateTime?    @db.Date
-  dispute       String?      @db.VarChar(200)
+  status        String            @db.VarChar(12)
+  started       DateTime?         @db.Date
+  delivered     DateTime?         @db.Date
+  dispute       String?           @db.VarChar(200)
   loads         Load[]
   payments      Payment[]
   documents     Document[]
@@ -211,22 +211,23 @@ model Session {
 
 /// Trader: someone cement is sold to (customer) or bought from (supplier).
 model TradeContact {
-  id       Int            @id @default(autoincrement())
+  id       Int               @id @default(autoincrement())
   /// customer or supplier
-  kind     String         @db.VarChar(10)
-  name     String         @db.VarChar(100)
+  kind     String            @db.VarChar(10)
+  name     String            @db.VarChar(100)
   /// Direct customer, Sub dealer or Retailer. Empty for a supplier.
-  type     String         @db.VarChar(20)
-  contact  String         @db.VarChar(60)
-  phone    String         @db.VarChar(10)
-  city     String         @db.VarChar(60)
-  address  String         @db.VarChar(200)
-  gstin    String         @db.VarChar(15)
+  type     String            @db.VarChar(20)
+  contact  String            @db.VarChar(60)
+  phone    String            @db.VarChar(10)
+  city     String            @db.VarChar(60)
+  address  String            @db.VarChar(200)
+  gstin    String            @db.VarChar(15)
   /// Pending when added: owed by a customer, or to a supplier.
   opening  Int
   active   Boolean
   bills    TradeBill[]
   payments TradePayment[]
+  messages WhatsappMessage[]
 
   @@unique([kind, name])
   @@map("trade_contacts")
@@ -246,26 +247,27 @@ model TradeProduct {
 
 /// A sale or a purchase. Cancelled when wrong, never removed.
 model TradeBill {
-  id        Int             @id @default(autoincrement())
+  id        Int               @id @default(autoincrement())
   /// sale or purchase
-  kind      String          @db.VarChar(10)
+  kind      String            @db.VarChar(10)
   contactId Int
-  contact   TradeContact    @relation(fields: [contactId], references: [id], onDelete: Restrict)
-  date      DateTime        @db.Date
-  due       DateTime?       @db.Date
+  contact   TradeContact      @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  date      DateTime          @db.Date
+  due       DateTime?         @db.Date
   gst       Boolean
   igst      Boolean
   /// Ours on a sale, the supplier's on a purchase.
-  number    String          @db.VarChar(40)
+  number    String            @db.VarChar(40)
   /// Sales only, such as GST/26-27 and 1.
-  series    String?         @db.VarChar(12)
+  series    String?           @db.VarChar(12)
   serial    Int?
-  vehicle   String          @db.VarChar(16)
+  vehicle   String            @db.VarChar(16)
   freight   Int
-  note      String          @db.VarChar(200)
-  cancelled Boolean         @default(false)
-  createdAt DateTime        @default(now())
+  note      String            @db.VarChar(200)
+  cancelled Boolean           @default(false)
+  createdAt DateTime          @default(now())
   items     TradeBillItem[]
+  messages  WhatsappMessage[]
 
   @@unique([series, serial])
   @@map("trade_bills")
@@ -339,39 +341,50 @@ model WhatsappLogin {
   @@map("whatsapp_login")
 }
 
-/// A message Transport sends, to whom and when. The choices are in modules/transport/whatsapp/message.ts.
+/// A message to send, to whom and when. The choices are in modules/<business>/whatsapp/message.ts.
 model WhatsappTemplate {
   id        Int     @id @default(autoincrement())
-  name      String  @unique @db.VarChar(60)
+  /// trading or transport
+  business  String  @default("transport") @db.VarChar(10)
+  name      String  @db.VarChar(60)
   event     String  @db.VarChar(12)
   recipient String  @db.VarChar(12)
   /// Only when the recipient is another number.
   phone     String  @db.VarChar(10)
-  /// Days after delivery and the time of day, for a reminder.
+  /// Days to wait and the time of day, for a reminder.
   days      Int
   time      String  @db.VarChar(5)
   message   String  @db.Text
   active    Boolean
 
+  @@unique([business, name])
   @@map("whatsapp_templates")
 }
 
-/// Transport's messages, waiting and sent.
+/// Messages of both businesses, waiting and sent. Transport's are about a trip, and Trader's about a contact and perhaps a bill.
 model WhatsappMessage {
-  id         Int      @id @default(autoincrement())
+  id         Int           @id @default(autoincrement())
+  /// trading or transport
+  business   String        @default("transport") @db.VarChar(10)
   /// When its status last changed.
-  at         DateTime @default(now())
-  tripId     Int
-  trip       Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  at         DateTime      @default(now())
+  tripId     Int?
+  trip       Trip?         @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  contactId  Int?
+  contact    TradeContact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  billId     Int?
+  bill       TradeBill?    @relation(fields: [billId], references: [id], onDelete: Cascade)
+  /// The booking, bill or payment number, or the person's name.
+  about      String        @default("") @db.VarChar(100)
   /// Not a relation, and `title` keeps the name, so messages stay when a template is deleted.
   templateId Int
-  title      String   @db.VarChar(60)
-  name       String   @db.VarChar(100)
-  phone      String   @db.VarChar(10)
-  text       String   @db.Text
+  title      String        @db.VarChar(60)
+  name       String        @db.VarChar(100)
+  phone      String        @db.VarChar(10)
+  text       String        @db.Text
   /// Waiting, Sending, Sent, Failed, or Opened in someone's own WhatsApp.
-  status     String   @db.VarChar(10)
-  problem    String   @db.VarChar(255)
+  status     String        @db.VarChar(10)
+  problem    String        @db.VarChar(255)
 
   @@index([status])
   @@map("whatsapp_messages")
@@ -417,11 +430,11 @@ model WebsiteQuestion {
 
 /// A section the owner added to the website.
 model WebsiteSection {
-  id    Int    @id @default(autoincrement())
-  place Int
-  title String @db.VarChar(100)
+  id     Int     @id @default(autoincrement())
+  place  Int
+  title  String  @db.VarChar(100)
   /// Its look and blocks as JSON, see modules/website/design.ts.
-  design String @db.MediumText
+  design String  @db.MediumText
   /// Off keeps it in the editor and leaves it off the website.
   active Boolean @default(true)
 

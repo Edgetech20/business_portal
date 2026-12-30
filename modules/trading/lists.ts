@@ -1,4 +1,5 @@
 import type { Contact } from "../transport/contact.ts";
+import type { Template } from "../whatsapp/template.ts";
 import type { Bill } from "./bills/bill.ts";
 import type { Payment } from "./payments/payment.ts";
 
@@ -17,4 +18,4 @@ export type Product = { id: number; name: string; hsn: string; gst: number; acti
 export type Business = { name: string; address: string; phone: string; gstin: string; bank: string; account: string; ifsc: string; upi: string; terms: string; gstOn: boolean; showGstin: boolean };
 
 /** Everything the Trader screens work from, as the backend sends it. */
-export type Lists = { contacts: TradeContact[]; products: Product[]; bills: Bill[]; payments: Payment[]; business: Business };
+export type Lists = { contacts: TradeContact[]; products: Product[]; bills: Bill[]; payments: Payment[]; business: Business; templates: Template[] };

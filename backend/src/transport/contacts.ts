@@ -5,7 +5,7 @@ import { find, hasErrors, Refused, type Call, type Routes } from "../http.ts";
 
 const others = <Row extends { id: number }>(rows: Row[], id: number) => rows.filter((one) => one.id !== id);
 
-export function readActive({ body }: Call) {
+function readActive({ body }: Call) {
   const { ids, active } = body;
   if (!Array.isArray(ids) || !ids.every(Number.isInteger) || typeof active !== "boolean") throw new Refused(400, "Choose the records to change.");
   return { where: { id: { in: ids as number[] } }, data: { active } };

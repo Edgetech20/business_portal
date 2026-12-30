@@ -5,6 +5,8 @@ import type { Kind, Lists } from "../../../modules/trading/lists.ts";
 import { canReverse, readTradePayment, receiptRef } from "../../../modules/trading/payments/payment.ts";
 import { readProduct, whyKeepProduct } from "../../../modules/trading/products/product.ts";
 import { readBusiness } from "../../../modules/trading/settings/business.ts";
+import { aboutOf, letters, RULES } from "../../../modules/trading/whatsapp/message.ts";
+import { addByHand, messageRoutes } from "../whatsapp/outbox.ts";
 import { find, hasErrors, Refused, toDate, type Call as AnyCall, type Reply, type Routes } from "../http.ts";
 
 type Call = AnyCall<Lists>;
@@ -37,6 +39,17 @@ async function addBill({ form, db, lists }: Call, kind: Kind): Promise<Reply> {
 }
 
 export const trading: Routes<Lists> = {
+  ...messageRoutes<Lists>("trading", RULES),
+  // Without a template it is one of the portal's own suggestions
+  "POST /messages": ({ form, db, lists }) => {
+    const contact = find(lists.contacts, Number(form.contactId));
+    const about = { contact, bill: lists.bills.find(({ id, contactId }) => id === Number(form.billId) && contactId === contact.id), payment: lists.payments.find(({ id, contactId }) => id === Number(form.paymentId) && contactId === contact.id) };
+    const letter = Number(form.templateId)
+      ? letters(find(lists.templates, Number(form.templateId)), about, lists, today())[0]
+      : { templateId: 0, title: "Written by hand", name: contact.name, phone: contact.phone, text: "", about: aboutOf(about), contactId: contact.id, billId: about.bill?.id ?? null };
+    return addByHand(db, "trading", letter?.phone === form.phone ? letter : undefined, form);
+  },
+
   "POST /contacts": async ({ form, db, lists }) => {
     const { contact, errors } = readTradeContact(form, lists.contacts);
     return hasErrors(errors) ? { errors } : db.tradeContact.create({ data: contact, select });

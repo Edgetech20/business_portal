@@ -1,8 +1,8 @@
 import type { Lists } from "../../../modules/transport/lists.ts";
 import type { Trip } from "../../../modules/transport/ledger/ledger.ts";
-import type { Template } from "../../../modules/transport/whatsapp/message.ts";
 import type { Prisma } from "../../generated/client.ts";
 import { fromDate } from "../http.ts";
+import { readTemplates } from "../whatsapp/outbox.ts";
 
 /** ponytail: reads every record each time. Fine for some thousands of trips; load by date range when it gets slow. */
 export async function readLists(db: Prisma.TransactionClient): Promise<Lists> {
@@ -14,7 +14,7 @@ export async function readLists(db: Prisma.TransactionClient): Promise<Lists> {
   const expenses = await db.expense.findMany({ orderBy, omit: { createdAt: true } });
   const rates = await db.rate.findMany({ orderBy });
   const documents = await db.document.findMany({ orderBy });
-  const templates = (await db.whatsappTemplate.findMany({ orderBy })) as Template[];
+  const templates = await readTemplates(db, "transport");
   return {
     parties,
     transporters,

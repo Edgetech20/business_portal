@@ -1,6 +1,6 @@
 import { setTimeout as wait } from "node:timers/promises";
 import type { WASocket } from "baileys";
-import { MAX_MESSAGE, type WhatsappStatus } from "../../../modules/whatsapp/status.ts";
+import type { WhatsappStatus } from "../../../modules/whatsapp/status.ts";
 import type { PrismaClient } from "../../generated/client.ts";
 import { Refused } from "../http.ts";
 import { note } from "../logs.ts";
@@ -20,8 +20,8 @@ export const tools = {
 };
 const quiet = { level: "silent", child: () => quiet, trace() {}, debug() {}, info() {}, warn() {}, error() {} };
 
-/** One business's linked number and its connection. `place` is where the owner connects it. */
-export function office(business: Office, area: string, place: string) {
+/** One business's linked number and its connection. */
+export function office(business: Office, area: string) {
   let status = OFF;
   let client: WASocket | undefined;
   let closing: Promise<unknown> = Promise.resolve();
@@ -153,7 +153,7 @@ export function office(business: Office, area: string, place: string) {
 
   async function deliver(phone: string, name: string, text: string) {
     const mine = await open();
-    if (!mine) throw new Refused(409, status.problem || (linked() ? "WhatsApp is still connecting. Try again in a minute." : `WhatsApp is not connected. The owner can connect it ${place}.`));
+    if (!mine) throw new Refused(409, status.problem || (linked() ? "WhatsApp is still connecting. Try again in a minute." : "WhatsApp is not connected. The owner can connect it on the WhatsApp page."));
     const { generateMessageIDV2 } = await tools.load();
     const id = generateMessageIDV2(mine.user?.id);
     let listen = (_: { attrs: Record<string, string> }) => {};
@@ -221,15 +221,4 @@ export function office(business: Office, area: string, place: string) {
   };
 }
 
-export const OFFICES = { trading: office("trading", "Trader", "in Settings"), transport: office("transport", "Transport", "on the WhatsApp page") };
-
-/** The parts of the API under /trading/whatsapp. */
-export async function tradingWhatsapp(route: string, body: Record<string, unknown>, prisma: PrismaClient, owner: boolean): Promise<WhatsappStatus | { id: number }> {
-  if (route !== "POST /send" && route !== "POST /opened") return OFFICES.trading.connection(route, prisma, owner);
-  const text = typeof body.text === "string" ? body.text.trim() : "";
-  if (!text || text.length > MAX_MESSAGE) throw new Refused(400, `Write a message of up to ${MAX_MESSAGE} letters.`);
-  const contact = await prisma.tradeContact.findUnique({ where: { id: Number(body.contactId) || 0 } });
-  if (!contact) throw new Refused(404, "This record was not found. It may have been deleted.");
-  if (route === "POST /send") await OFFICES.trading.send(prisma, contact.phone, contact.name, text);
-  return { id: contact.id };
-}
+export const OFFICES = { trading: office("trading", "Trader"), transport: office("transport", "Transport") };

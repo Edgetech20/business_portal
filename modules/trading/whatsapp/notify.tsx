@@ -1,64 +1,26 @@
 "use client";
 
-import { useState } from "react";
-import { secondaryClass } from "@/components/ui/button";
-import { FormDialog, type FormErrors } from "@/components/ui/dialog";
-import { TextArea } from "@/components/ui/field";
-import { Icon } from "@/components/ui/icon";
-import { formatPhone } from "../../transport/contact";
-import { whatsapp } from "../../website/enquiry";
+import { today } from "../../transport/ledger/ledger";
+import { SendButton } from "../../whatsapp/send-button";
+import type { Bill } from "../bills/bill";
 import type { TradeContact } from "../lists";
+import type { Payment } from "../payments/payment";
 import { API, useTrading } from "../store";
-import { MAX_MESSAGE, type WhatsappStatus } from "../../whatsapp/status";
+import { letters } from "./message";
 
-/** Opens the message to read and change. With a number connected in Settings, Send sends it from there. Otherwise, or if that fails, it opens in the staff member's own WhatsApp. `row` is the small version for a table. */
-export function NotifyButton({ contact, message, notify, row }: { contact: TradeContact; message: () => string; notify: (text: string) => void; row?: boolean }) {
-  const { send } = useTrading();
-  const [writing, setWriting] = useState<"portal" | "own">();
-  async function write() {
-    const status = await fetch(`${API}/whatsapp`, { cache: "no-store" }).then((response) => (response.ok ? (response.json() as Promise<WhatsappStatus>) : null)).catch(() => null);
-    setWriting(status?.phone ? "portal" : "own");
-  }
-  function openOwn(text: string) {
-    open(whatsapp(text.trim(), contact.phone), "_blank", "noopener");
-    void send("POST", "/whatsapp/opened", { contactId: contact.id, text }).catch(() => {}); // for the system log
-    notify(`WhatsApp opened for ${contact.name}. Press send there.`);
-  }
+type Props = { contact: TradeContact; bill?: Bill; payment?: Payment; /** The portal's own suggestion, offered first. */ message: () => string; notify: (text: string) => void; row?: boolean };
+
+/** Sends a message about a bill, a payment or a whole account by hand. */
+export function NotifyButton({ contact, bill, payment, message, notify, row }: Props) {
+  const lists = useTrading();
   return (
-    <>
-      <button type="button" onClick={write} aria-label={`Notify ${contact.name} on WhatsApp`} title="Notify on WhatsApp" className={row ? "inline-flex size-9 items-center justify-center rounded-control text-ink-meta transition-colors hover:bg-ok-soft hover:text-ok" : secondaryClass}>
-        <Icon name="message" className="size-4" />{!row && "Notify"}
-      </button>
-      {writing && (
-        <div className="text-left whitespace-normal">
-          <FormDialog
-            title="Notify on WhatsApp"
-            submitLabel={writing === "portal" ? "Send message" : "Open WhatsApp"}
-            savingLabel="Sending"
-            onSubmit={async ({ text }): Promise<FormErrors> => {
-              if (!text.trim()) return { text: "Write a message." };
-              if (writing === "own") openOwn(text);
-              else {
-                await send("POST", "/whatsapp/send", { contactId: contact.id, text });
-                notify(`Message sent to ${contact.name}`);
-              }
-              return {};
-            }}
-            onClose={() => setWriting(undefined)}
-          >
-            {(field) => {
-              const text = field("text");
-              return (
-                <div className="sm:col-span-2">
-                  <p className="mb-4 text-body text-ink">To <strong className="font-semibold">{contact.name}</strong>, {formatPhone(contact.phone)}</p>
-                  <TextArea {...text} label="Message" defaultValue={message()} rows={12} maxLength={MAX_MESSAGE} />
-                  {writing === "portal" && <button type="button" onClick={() => openOwn((document.getElementById(text.id) as HTMLTextAreaElement).value)} className="mt-2 text-cell text-primary hover:underline">Open in my own WhatsApp instead</button>}
-                </div>
-              );
-            }}
-          </FormDialog>
-        </div>
-      )}
-    </>
+    <SendButton
+      row={row}
+      api={API}
+      label={`Notify ${contact.name} on WhatsApp`}
+      choices={() => [{ templateId: 0, title: "Standard message", name: contact.name, phone: contact.phone, text: message() }, ...lists.templates.flatMap((template) => letters(template, { contact, bill, payment }, lists, today()))]}
+      send={(values) => lists.send("POST", "/messages", { ...values, contactId: String(contact.id), billId: String(bill?.id ?? 0), paymentId: String(payment?.id ?? 0) })}
+      notify={notify}
+    />
   );
 }

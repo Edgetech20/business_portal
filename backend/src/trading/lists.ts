@@ -2,6 +2,7 @@ import type { Kind, Lists, TradeContact } from "../../../modules/trading/lists.t
 import { NO_BUSINESS } from "../../../modules/trading/settings/business.ts";
 import type { Prisma } from "../../generated/client.ts";
 import { fromDate } from "../http.ts";
+import { readTemplates } from "../whatsapp/outbox.ts";
 
 /** ponytail: reads every record each time, as Transport does. Load by date range when it gets slow. */
 export async function readTrading(db: Prisma.TransactionClient): Promise<Lists> {
@@ -17,5 +18,6 @@ export async function readTrading(db: Prisma.TransactionClient): Promise<Lists> 
     bills: bills.map((bill) => ({ ...bill, kind: bill.kind as Kind, date: fromDate(bill.date), due: fromDate(bill.due), items: bill.items.map((item) => ({ ...item, rate: Number(item.rate) })) })),
     payments: payments.map(({ reversesId, date, ...payment }) => ({ ...payment, date: fromDate(date), ...(reversesId && { reverses: reversesId }) })),
     business: business ?? NO_BUSINESS,
+    templates: await readTemplates(db, "trading"),
   };
 }

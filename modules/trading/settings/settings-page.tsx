@@ -10,11 +10,10 @@ import { Tabs } from "@/components/ui/tabs";
 import { RichField, RichText } from "@/components/ui/rich-text";
 import { useToast } from "@/components/ui/toast";
 import { formatPhone } from "../../transport/contact";
-import { WhatsappConnection } from "../../whatsapp/connection";
-import { API, useTrading } from "../store";
+import { useTrading } from "../store";
 import { STANDARD_TERMS } from "./business";
 
-const VIEWS = { profile: "Profile", gst: "GST and invoices", bank: "Bank and UPI", whatsapp: "WhatsApp" };
+const VIEWS = { profile: "Profile", gst: "GST and invoices", bank: "Bank and UPI" };
 const SHOW_ON = { no: "GST invoices only", yes: "All invoices" };
 
 export function SettingsPage({ view }: { view: string }) {
@@ -22,7 +21,7 @@ export function SettingsPage({ view }: { view: string }) {
   return (
     <>
       <Tabs label="Settings" current={current} tabs={VIEWS} href={(key) => `/trading/settings?view=${key}`} />
-      {current === "whatsapp" ? <WhatsappConnection api={API} /> : <Details view={current} />}
+      <Details view={current} />
     </>
   );
 }

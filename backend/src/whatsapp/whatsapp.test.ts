@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import type { PrismaClient } from "../../generated/client.ts";
 
-const { office, tools, tradingWhatsapp: whatsapp } = await import("./whatsapp.ts");
+const { office, tools } = await import("./whatsapp.ts");
 await import("qrcode"); // loaded now, so a busy computer does not use up the short idle time
 
 let opened = 0;
@@ -52,9 +52,10 @@ const whatsappLogin = {
   upsert: async ({ create: { name, value } }: { create: { name: string; value: string } }) => void rows.set(name, value),
   deleteMany: async () => rows.clear(),
 };
-const prisma = { whatsappLogin, log: { create: async () => ({}) }, tradeContact: { findUnique: async () => ({ id: 1, name: "A", phone }) } } as unknown as PrismaClient;
-const call = async (route: string, body = {}, owner = true) => (await whatsapp(route, body, prisma, owner)) as { state: string; phone: string; problem: string; qr: string };
-const send = (text: string) => call("POST /send", { contactId: 1, text }, false);
+const prisma = { whatsappLogin, log: { create: async () => ({}) } } as unknown as PrismaClient;
+const trader = office("trading", "Trader");
+const call = (route: string, _ = {}, owner = true) => trader.connection(route, prisma, owner);
+const send = (text: string) => trader.send(prisma, phone, "A", text);
 const until = async (state: string) => {
   for (let tries = 0; tries < 300; tries++) {
     if ((await call("GET ")).state === state) return;
@@ -126,7 +127,7 @@ test("one linked number sends for everyone, and connects only to send", async ()
   await send("network is back");
 
   // Transport has its own number, so Trader's link is not its link
-  const transport = office("transport", "Transport", "on the WhatsApp page");
+  const transport = office("transport", "Transport");
   assert.equal((await transport.connection("GET ", prisma, true)).state, "off");
   await assert.rejects(transport.send(prisma, "9876543210", "A", "from transport"), /not connected.*WhatsApp page/);
 });

@@ -4,6 +4,9 @@ import { ending, nextStep, readBooking, readDocument, readStep, stepBack, whyNot
 import { text } from "../../../modules/transport/contact.ts";
 import { today, tripMoney, tripRef, type Trip } from "../../../modules/transport/ledger/ledger.ts";
 import { find, hasErrors, Refused, toDate, type Call, type Routes } from "../http.ts";
+import type { Lists } from "../../../modules/transport/lists.ts";
+import { letters, RULES } from "../../../modules/transport/whatsapp/message.ts";
+import { addByHand, messageRoutes } from "../whatsapp/outbox.ts";
 import { FILES } from "./files.ts";
 
 const orNull = (day: string) => (day ? toDate(day) : null);
@@ -25,6 +28,8 @@ async function save({ form, db, lists: { parties, transporters, payments } }: Ca
 }
 
 export const bookings: Routes = {
+  ...messageRoutes<Lists>("transport", RULES),
+  "POST /trips/:id/messages": ({ ids: [id], form, db, lists }) => addByHand(db, "transport", letters(find(lists.templates, Number(form.templateId)), find(lists.trips, id), lists).find(({ phone }) => phone === form.phone), form),
   "POST /trips": (call) => save(call),
   "PUT /trips/:id": async (call) => save(call, find(call.lists.trips, call.ids[0])),
   "DELETE /trips/:id": async ({ ids: [id], db, lists: { trips, payments, documents } }) => {

@@ -1,3 +1,4 @@
+import type { Detail } from "../../modules/logs/log.ts";
 import type { Lists } from "../../modules/transport/lists.ts";
 import type { Prisma } from "../generated/client.ts";
 
@@ -24,7 +25,7 @@ export type Call<Records = Lists> = {
   session: string;
 };
 /** The record saved, or a message for each field that needs fixing. */
-export type Reply = { id: number } | { errors: Record<string, string> };
+export type Reply = { id: number; /** For the system log, when the records do not show what was done. */ log?: { record: string; details: Detail[] } } | { errors: Record<string, string> };
 /** Method and address, where :id stands for a number. */
 export type Routes<Records = Lists> = Record<string, (call: Call<Records>) => Promise<Reply>>;
 

@@ -5,6 +5,8 @@ import type { Lists, TradeContact } from "./lists.ts";
 import { billMoney, paymentsOn, settle, statement } from "./payments/payment.ts";
 import { report } from "./reports/report.ts";
 import { NO_BUSINESS } from "./settings/business.ts";
+import { readTemplate, type Template } from "../whatsapp/template.ts";
+import { letters, outgoing, reminders, RULES } from "./whatsapp/message.ts";
 
 const item = (bags: number, rate: number, gst = 18) => ({ productId: 1, name: "PPC", hsn: "2523", gst, bags, rate });
 const contact = (id: number, kind: TradeContact["kind"], opening = 0, gstin = ""): TradeContact => ({ id, kind, type: kind === "customer" ? "Retailer" : "", opening, gstin, name: `C${id}`, contact: "", phone: "9876543210", city: "Burdwan", address: "", active: true });
@@ -40,7 +42,7 @@ test("a bill's payment history adds up to what is paid on it", () => {
 });
 
 test("a bill is checked, and keeps its series", () => {
-  const lists: Lists = { contacts: [contact(1, "customer", 0, "20AAAAA0000A1Z5"), contact(2, "supplier")], products: [{ id: 1, name: "PPC", hsn: "2523", gst: 18, active: true }], bills: [], payments: [], business: { ...NO_BUSINESS, gstin: "19AAAAA0000A1Z5" } };
+  const lists: Lists = { contacts: [contact(1, "customer", 0, "20AAAAA0000A1Z5"), contact(2, "supplier")], products: [{ id: 1, name: "PPC", hsn: "2523", gst: 18, active: true }], bills: [], payments: [], business: { ...NO_BUSINESS, gstin: "19AAAAA0000A1Z5" }, templates: [] };
   const form = { contactId: "1", date: "2026-12-26", gst: "yes", productId: "1", bags: "1,000", rate: "342.50" };
   const read = (more: object, current?: Bill) => readBill({ ...form, ...more }, "sale", lists, "2026-12-26", current);
   const { bill: good, errors } = read({});
@@ -52,7 +54,7 @@ test("a bill is checked, and keeps its series", () => {
 });
 
 test("with GST turned off, only a bill that already has it can keep it", () => {
-  const lists: Lists = { contacts: [contact(1, "customer")], products: [{ id: 1, name: "PPC", hsn: "2523", gst: 18, active: true }], bills: [], payments: [], business: { ...NO_BUSINESS, gstin: "19AAAAA0000A1Z5", gstOn: false } };
+  const lists: Lists = { contacts: [contact(1, "customer")], products: [{ id: 1, name: "PPC", hsn: "2523", gst: 18, active: true }], bills: [], payments: [], business: { ...NO_BUSINESS, gstin: "19AAAAA0000A1Z5", gstOn: false }, templates: [] };
   const bad = (gst: string, current?: Bill) => Object.keys(readBill({ contactId: "1", date: "2026-12-26", gst, productId: "1", bags: "1", rate: "300" }, "sale", lists, "2026-12-26", current).errors);
   assert.deepEqual([bad("no"), bad("yes"), bad("yes", bill(1, 1, "2026-12-26", 1, { gst: true }))], [[], ["gst"], []]);
 });
@@ -63,9 +65,34 @@ test("the report leaves out GST and cancelled bills", () => {
     products: [{ id: 1, name: "PPC", hsn: "2523", gst: 18, active: true }],
     bills: [bill(1, 1, "2026-12-10", 20, { gst: true }), bill(2, 2, "2026-12-05", 15, { kind: "purchase" }), bill(3, 1, "2026-12-11", 50, { cancelled: true })],
     payments: [pay(1, 1, 360), pay(2, 2, 1600)],
-    business: NO_BUSINESS,
+    business: NO_BUSINESS, templates: [],
   };
   const found = report(lists, "2026-12-01", "2026-12-31");
   assert.deepEqual(found.totals, { sales: 2000, purchases: 1500, margin: 500, received: 360, paid: 1600, toReceive: 2000, toPay: 0 });
   assert.deepEqual(found.products, [{ id: 1, name: "PPC", soldBags: 20, sold: 2000, boughtBags: 15, bought: 1500 }]);
+});
+
+test("a sale, a payment and a pending bill each message the right side, once", () => {
+  const template = (event: string, recipient: string, message: string, more: Partial<Template> = {}): Template => ({ id: 1, name: event, event, recipient, phone: "", days: 0, time: "", message, active: true, ...more });
+  const NOW = "2026-12-20";
+  const lists: Lists = {
+    contacts: [contact(1, "customer", 500), contact(2, "supplier")], products: [], bills: [], payments: [], business: NO_BUSINESS,
+    templates: [template("sale", "customer", "{bill} {total} {balance}"), template("received", "customer", "{amount} {balance}"), template("paid", "supplier", "{amount} {balance}"), template("purchase", "supplier", "off", { active: false })],
+  };
+  const sent = (more: Partial<Lists>, from = lists) => outgoing(from, { ...from, ...more }, NOW).map(({ contactId, text }) => [contactId, text]);
+  const sale = bill(1, 1, NOW, 10);
+  assert.deepEqual(sent({ bills: [sale] }), [[1, "INV/26-27/001 ₹1,000 Total pending: ₹1,500"]]);
+  assert.deepEqual(sent({ bills: [sale], payments: [pay(1, 1, 700, NOW)] }).length, 1); // paid on the spot
+  assert.deepEqual(sent({ payments: [pay(1, 1, 700, NOW)] }), [[1, "₹700 Advance with us: ₹200"]]);
+  assert.deepEqual(sent({ payments: [pay(1, 2, 700, NOW)] }), [[2, "₹700 Advance with you: ₹700"]]);
+  assert.deepEqual([sent({ bills: [{ ...sale, kind: "purchase", contactId: 2 }] }), sent({ bills: [bill(1, 1, "2026-12-10", 10)] }), sent({ payments: [{ ...pay(2, 1, -5, NOW), reverses: 1 }] })], [[], [], []]); // off, old, reversed
+  const had = { ...lists, bills: [sale] };
+  assert.deepEqual(sent({ bills: [{ ...sale, cancelled: true }] }, had), []);
+
+  const due = (now: string, more: Partial<Lists> = {}) => reminders({ ...lists, bills: [{ ...sale, due: "2026-12-25" }], templates: [template("pending", "customer", "{pending}", { days: 2, time: "10:00" })], ...more }, now, "10:00").map(({ text }) => text);
+  assert.deepEqual([due("2026-12-26"), due("2026-12-27"), due("2027-01-05"), due("2026-12-27", { payments: [pay(1, 1, 1500)] })], [[], ["₹1,000"], [], []]);
+
+  const bad = (form: Record<string, string>) => Object.keys(readTemplate({ name: "New", event: "sale", recipient: "customer", message: "{bill}", ...form }, [], RULES).errors);
+  assert.deepEqual([bad({}), bad({ recipient: "supplier" }), bad({ event: "received" }), bad({ event: "manual", message: "{balance}" })], [[], ["recipient"], ["message"], []]);
+  assert.deepEqual(letters(template("manual", "supplier", "Hi"), { contact: lists.contacts[0] }, lists, NOW), []);
 });

@@ -36,7 +36,10 @@ export const tradingModule: BusinessModule = {
     },
     {
       label: "Administration",
-      screens: [{ slug: "settings", name: "Settings", detail: "Details printed on invoices, and WhatsApp.", icon: "settings" }],
+      screens: [
+        { slug: "whatsapp", name: "WhatsApp", detail: "What is sent, to whom and when, and the number it goes from.", icon: "message" },
+        { slug: "settings", name: "Settings", detail: "Details printed on invoices.", icon: "settings" },
+      ],
     },
   ],
 };

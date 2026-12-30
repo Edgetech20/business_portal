@@ -3,7 +3,7 @@ import type { Rate } from "./brokerage/rates.ts";
 import type { Party } from "./contact.ts";
 import type { Expense } from "./expenses/expense.ts";
 import type { Payment, Trip } from "./ledger/ledger.ts";
-import type { Template } from "./whatsapp/message.ts";
+import type { Template } from "../whatsapp/template.ts";
 import type { Transporter } from "./transporters/transporter.ts";
 
 /** Everything the Transport screens work from, as the backend sends it. */

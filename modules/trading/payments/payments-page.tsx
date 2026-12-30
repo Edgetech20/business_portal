@@ -56,7 +56,7 @@ export function PaymentsPage() {
         view={setOpen}
         action={(row) => (
           <>
-            {canReverse(row, payments) && <NotifyButton row contact={whoIs(row)} message={() => paymentMessage(row, whoIs(row), lists)} notify={notify} />}
+            {canReverse(row, payments) && <NotifyButton row contact={whoIs(row)} payment={row} message={() => paymentMessage(row, whoIs(row), lists)} notify={notify} />}
             <ReverseButton payment={row} onSaved={saved} />
           </>
         )}

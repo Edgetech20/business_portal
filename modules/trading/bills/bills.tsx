@@ -142,7 +142,7 @@ export function BillPage({ kind, id }: { kind: Kind; id: number }) {
             <div className="ml-auto flex flex-wrap gap-2.5">
               {!bill.cancelled && <button type="button" onClick={() => setOpen("cancel")} className={`${secondaryClass} text-danger!`}><Icon name="cancel" className="size-4" />Cancel {kind}</button>}
               <button type="button" onClick={() => window.print()} className={secondaryClass}><Icon name="print" className="size-4" />Print {kind === "sale" ? "invoice" : "bill"}</button>
-              {!bill.cancelled && <NotifyButton contact={contact} message={() => billMessage(bill, contact, lists, today())} notify={notify} />}
+              {!bill.cancelled && <NotifyButton contact={contact} bill={bill} message={() => billMessage(bill, contact, lists, today())} notify={notify} />}
               {!bill.cancelled && <button type="button" onClick={() => setOpen("edit")} className={secondaryClass}><Icon name="edit" className="size-4" />Edit</button>}
             </div>
           </div>

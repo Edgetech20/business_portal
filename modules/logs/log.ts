@@ -26,13 +26,15 @@ export const TITLES: Record<string, Record<string, string>> = {
     "POST /expenses": "Expense added", "PUT /expenses/:id": "Expense changed", "DELETE /expenses/:id": "Expense deleted",
     "POST /rates": "Brokerage rate added", "PUT /rates/:id": "Brokerage rate changed", "DELETE /rates/:id": "Brokerage rate deleted",
     "POST /templates": "WhatsApp message added", "PUT /templates/:id": "WhatsApp message changed", "PUT /templates/active": "WhatsApp message turned on or off", "DELETE /templates/:id": "WhatsApp message deleted",
-    "POST /trips/:id/messages": "WhatsApp message to send", "POST /messages/:id/retry": "WhatsApp message to send again",
+    "POST /trips/:id/messages": "WhatsApp message written", "POST /messages/:id/retry": "WhatsApp message to send again",
   },
   trading: {
     "POST /contacts": "Customer or supplier added", "PUT /contacts/:id": "Customer or supplier changed", "PUT /contacts/active": "Customer or supplier status changed", "DELETE /contacts/:id": "Customer or supplier deleted",
     "POST /products": "Product added", "PUT /products/:id": "Product changed", "PUT /products/active": "Product status changed", "DELETE /products/:id": "Product deleted",
     "POST /sales": "Sale added", "POST /purchases": "Purchase added", "PUT /bills/:id": "Bill changed", "POST /bills/:id/cancel": "Bill cancelled",
     "POST /payments": "Payment recorded", "POST /payments/:id/reverse": "Payment reversed", "PUT /business": "Settings changed",
+    "POST /templates": "WhatsApp message added", "PUT /templates/:id": "WhatsApp message changed", "PUT /templates/active": "WhatsApp message turned on or off", "DELETE /templates/:id": "WhatsApp message deleted",
+    "POST /messages": "WhatsApp message written", "POST /messages/:id/retry": "WhatsApp message to send again",
   },
   account: {
     "PUT /profile": "Own profile changed", "PUT /profile/password": "Own password changed",

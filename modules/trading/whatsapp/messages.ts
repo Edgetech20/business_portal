@@ -7,7 +7,7 @@ const day = (date: string) => formatDate(date, { day: "numeric", month: "short",
 const write = (contact: TradeContact, business: Lists["business"], lines: string[]) => [`Hello ${contact.contact || contact.name},`, "", ...lines, "", business.name || "Joy Guru Trader"].join("\n");
 
 /** What is pending in all, from the reader's side. */
-function balanceLine(contact: TradeContact, { bills, payments }: Lists) {
+export function balanceLine(contact: TradeContact, { bills, payments }: Lists) {
   const { due, advance } = settle(contact, bills, payments);
   if (advance) return `Advance with ${contact.kind === "customer" ? "us" : "you"}: ${rupees(advance)}`;
   if (!due) return "Nothing is pending on your account.";

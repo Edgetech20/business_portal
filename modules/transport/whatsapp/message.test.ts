@@ -3,7 +3,8 @@ import { test } from "node:test";
 import type { Lists } from "../lists.ts";
 import { SAMPLE_PARTIES, SAMPLE_PAYMENTS, SAMPLE_TRIPS } from "../sample.ts";
 import { SAMPLE_TRANSPORTERS } from "../transporters/sample.ts";
-import { happened, letters, outgoing, readTemplate, reminders, type Template } from "./message.ts";
+import { readTemplate, type Template } from "../../whatsapp/template.ts";
+import { happened, letters, outgoing, reminders, RULES } from "./message.ts";
 
 const NOW = "2026-12-24";
 const template: Template = { id: 1, name: "T", event: "booked", recipient: "party", phone: "", days: 0, time: "", message: "{name} {material} {weight} {route}", active: true };
@@ -12,7 +13,7 @@ const trip = (id: number) => SAMPLE_TRIPS.find((one) => one.id === id)!;
 const change = (id: number, to: object): Lists => ({ ...lists, trips: SAMPLE_TRIPS.map((one) => (one.id === id ? { ...one, ...to } : one)) });
 
 test("a template is checked, and only those who pay brokerage can be told of it", () => {
-  const bad = (form: Record<string, string>) => Object.keys(readTemplate({ name: "A", event: "booked", recipient: "party", message: "Hello {name}", ...form }, [template]).errors);
+  const bad = (form: Record<string, string>) => Object.keys(readTemplate({ name: "A", event: "booked", recipient: "party", message: "Hello {name}", ...form }, [template], RULES).errors);
   assert.deepEqual(bad({}), []);
   assert.deepEqual(bad({ name: "t", event: "x", recipient: "", message: "" }), ["name", "event", "recipient", "message"]);
   assert.deepEqual(bad({ message: "{nmae}" }), ["message"]);

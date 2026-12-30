@@ -11,7 +11,7 @@ import type { Lists as TradeLists } from "../../modules/trading/lists.ts";
 import { TITLES, type Logs } from "../../modules/logs/log.ts";
 import { ORIGINAL, type Site } from "../../modules/website/content.ts";
 import { billMoney } from "../../modules/trading/payments/payment.ts";
-import type { SentMessage } from "../../modules/transport/whatsapp/message.ts";
+import type { SentMessage } from "../../modules/whatsapp/template.ts";
 import { account, today, tripMoney } from "../../modules/transport/ledger/ledger.ts";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -38,7 +38,7 @@ before(async () => {
   await prisma.tradePayment.updateMany({ data: { reversesId: null } });
   for (const table of [prisma.tradePayment, prisma.tradeBill, prisma.tradeContact, prisma.tradeProduct, prisma.tradeBusiness] as { deleteMany: () => Promise<unknown> }[]) await table.deleteMany();
   await prisma.whatsappTemplate.updateMany({ data: { active: false } });
-  await prisma.whatsappTemplate.deleteMany({ where: { name: { in: ["Booked", "Due"] } } });
+  await prisma.whatsappTemplate.deleteMany({ where: { name: { in: ["Booked", "Due", "Test receipt"] } } });
   await prisma.user.deleteMany();
   await prisma.log.deleteMany();
   await prisma.user.create({ data: { name: "Admin", username: "admin", phone: "", role: "SUPER_ADMIN", password: await hash("owner pass"), active: true } });
@@ -384,10 +384,11 @@ test("WhatsApp messages go by their templates, once, and never to the wrong pers
   assert.equal((await send("POST", `/messages/${opened.id}/retry`)).status, 409);
 
   // A reminder is written once for each booking
-  const { createOutbox } = await import("./transport/outbox.ts");
+  const { createOutbox } = await import("./whatsapp/outbox.ts");
+  const { reminders } = await import("../../modules/transport/whatsapp/message.ts");
   const { readLists } = await import("./transport/lists.ts");
   const sent: string[] = [];
-  const outbox = createOutbox(prisma, async (_, phone, _name, text) => void sent.push(`${phone} ${text}`), readLists);
+  const outbox = createOutbox(prisma, { business: "transport", area: "Transport", deliver: async (_, phone, _name, text) => void sent.push(`${phone} ${text}`), readLists, outgoing: () => [], reminders });
   await send("PUT", "/templates/active", { ids: [id], active: false });
   for (let step = 0; step < 2; step++) await send("POST", `/trips/${trip.id}/step`, { date: today() });
   await send("POST", "/templates", { name: "Due", event: "pending", recipient: "transporter", days: "0", time: "00:00", message: "{booking} {pending}" });
@@ -408,7 +409,7 @@ test("requests that are not from the screens are refused", async () => {
 test("logins, changes, messages and errors are logged, for the owner only", async () => {
   const logs = async (as = cookie) => fetch(new URL(`/api/logs?from=${today()}&to=${today()}`, base), { headers: { cookie: as } });
   const last = async (count = 1) => ((await (await logs()).json()) as Logs).logs.slice(0, count);
-  const routes = { transport: { ...(await import("./transport/contacts.ts")).contacts, ...(await import("./transport/bookings.ts")).bookings, ...(await import("./transport/money.ts")).money, ...(await import("./transport/outbox.ts")).messages }, trading: (await import("./trading/trading.ts")).trading, account: accountRoutes, website: (await import("./website/website.ts")).website };
+  const routes = { transport: { ...(await import("./transport/contacts.ts")).contacts, ...(await import("./transport/bookings.ts")).bookings, ...(await import("./transport/money.ts")).money }, trading: (await import("./trading/trading.ts")).trading, account: accountRoutes, website: (await import("./website/website.ts")).website };
   for (const [area, all] of Object.entries(routes)) assert.deepEqual(Object.keys(TITLES[area]).sort(), Object.keys(all).sort(), area);
 
   const { id } = await send("POST", "/parties", { name: "Log Party", phone: "9876543210", city: "Burdwan" });
@@ -434,12 +435,25 @@ test("logins, changes, messages and errors are logged, for the owner only", asyn
   assert.ok((await last(5)).some(({ title, who }) => title === "Login failed, wrong password" && who === "Logged"));
 
   const customer = await send("POST", "/api/trading/contacts", { name: "Log Customer", phone: "9876543210", city: "Burdwan", kind: "customer", type: "Retailer" });
-  await send("POST", "/api/trading/whatsapp/opened", { contactId: customer.id, text: "Please pay" });
+  const words = { contactId: String(customer.id), phone: "9876543210", message: "Please pay" };
+  assert.equal((await send("POST", "/api/trading/messages", { ...words, phone: "9999999999" })).status, 409);
+  await send("POST", "/api/trading/messages", { ...words, own: "yes" });
   [log] = await last();
-  assert.deepEqual([log.kind, log.title, log.record, log.details[1]], ["whatsapp", "Opened in own WhatsApp", "Log Customer", ["Message", "", "Please pay"]]);
-  assert.equal((await send("POST", "/api/trading/whatsapp/send", { contactId: customer.id, text: "Please pay" })).status, 409);
-  [log] = await last();
-  assert.deepEqual([log.kind, log.title, log.details[0][0]], ["error", "WhatsApp message not sent", "Problem"]);
+  assert.deepEqual([log.title, log.who, log.record, log.details.slice(1)], ["WhatsApp message written", "Owner", "Log Customer, Log Customer", [["Message", "", "Please pay"], ["Sent from", "", "Own WhatsApp"]]]);
+
+  // Sent by itself when a payment comes in, and kept apart from Transport's
+  const { id: template } = await send("POST", "/api/trading/templates", { name: "Test receipt", event: "received", recipient: "customer", message: "Got {amount}" });
+  assert.equal((await send("PUT", `/templates/${template}`, { name: "x" })).status, 404);
+  await send("POST", "/api/trading/payments", { contactId: String(customer.id), amount: "250", date: today(), mode: "Cash" });
+  let mine: SentMessage[] = [];
+  for (let tries = 0; tries < 200 && mine[0]?.status !== "Failed"; tries++) {
+    mine = ((await (await ask(new URL("/api/trading/messages", base))).json()) as SentMessage[]).filter(({ contactId }) => contactId === customer.id);
+    await new Promise((done) => setTimeout(done, 25));
+  }
+  assert.deepEqual(mine.map(({ text, status }) => [text, status]), [["Got ₹250", "Failed"], ["Please pay", "Opened"]]);
+  assert.equal(((await (await ask(`${base}/messages`)).json()) as SentMessage[]).some(({ contactId }) => contactId), false);
+  await send("DELETE", `/api/trading/templates/${template}`);
+  for (let tries = 0; tries < 200 && !(await last(3)).some(({ title }) => title === "WhatsApp message not sent"); tries++) await new Promise((done) => setTimeout(done, 25));
   await fetch(new URL("/api/session", base), { method: "DELETE", headers: { cookie: staff.cookie } });
   assert.equal((await last())[0].title, "Logged out");
   const all = JSON.stringify(await last(2000));
