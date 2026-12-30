@@ -15,11 +15,15 @@ export async function readLists(db: Prisma.TransactionClient): Promise<Lists> {
   const rates = await db.rate.findMany({ orderBy });
   const documents = await db.document.findMany({ orderBy });
   const templates = await readTemplates(db, "transport");
+  const requests = await db.orderRequest.findMany({ orderBy });
+  const offers = await db.lorryOffer.findMany({ orderBy });
   return {
     parties,
     transporters,
     rates,
     templates,
+    requests: requests.map(({ at, tripId, ...one }) => ({ ...one, at: at.toISOString(), trip: tripId ?? 0 })),
+    offers: offers.map((one) => ({ ...one, at: one.at.toISOString(), transporterId: one.transporterId ?? 0 })),
     trips: trips.map(({ dispute, ...trip }) => ({
       ...trip,
       date: fromDate(trip.date),

@@ -12,7 +12,6 @@ import { useToast } from "@/components/ui/toast";
 import { useRecords } from "@/lib/records";
 import { CONTACTS, contactText, isOn, readTexts, TEXTS, type Contact, type Group, type Question, type Site, type Texts } from "./content";
 import { Box, Heading, ROW_BUTTON, Switch, Toggle } from "./controls";
-import { readLoad, readLorry } from "./enquiry";
 import { ReadyList, type Step } from "./ready-list";
 import { changeBlock, draftOf, drawn, moveBlock, PresetDialog, SectionEditor, type Draft } from "./section-editor";
 import type { FromPreview, Shown } from "./site-preview";
@@ -323,11 +322,6 @@ function TextFields({ group, texts, errors, onText, onFocus }: { group: Exclude<
           <p className="text-helper text-ink-meta">Joy Guru Transport</p>
           <p className="mt-0.5 line-clamp-1 text-[1.0625rem] text-[#1a0dab]">{texts.googleTitle}</p>
           <p className="mt-0.5 line-clamp-2 text-cell text-ink-list">{texts.googleText}</p>
-        </div>
-      )}
-      {heading === "WhatsApp message" && (
-        <div className="mt-4 rounded-control bg-[#efe7dd] p-3.5" aria-label="The message you receive">
-          <p className="ml-auto max-w-[90%] rounded-control bg-[#d9fdd3] px-3 py-2 text-cell break-words whitespace-pre-line text-ink shadow-card">{group === "plan" ? readLoad({ from: texts.fromTown, to: texts.toTown, material: "Rice", tonnes: "10" }, texts).message : readLorry({ number: "WB41A1234", tyres: "12", town: "Asansol" }, texts).message}</p>
         </div>
       )}
     </section>

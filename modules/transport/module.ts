@@ -14,6 +14,7 @@ export const transportModule: BusinessModule = {
     {
       label: "Operations",
       screens: [
+        { slug: "website-requests", name: "Website Requests", detail: "Orders and lorry offers sent from the website.", icon: "globe" },
         { slug: "transport-bookings", name: "Transport Bookings", detail: "Orders from parties and the lorry booked for each.", icon: "truck" },
         { slug: "brokerage", name: "Brokerage", detail: "What transporters owe you on each booking.", icon: "brokerage" },
       ],

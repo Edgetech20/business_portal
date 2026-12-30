@@ -21,10 +21,10 @@ export function PartyNames({ trip, href, className = "text-primary-deep hover:un
 /** Amount still open: amber while something is left, green once it is settled. */
 const Due = ({ amount }: { amount: number }) => <span className={`font-semibold ${amount > 0 ? "text-wait" : "text-ok"}`}>{rupees(amount)}</span>;
 
-export const TwoLines = ({ top, below }: { top: React.ReactNode; below: string }) => (
+export const TwoLines = ({ top, below }: { top: React.ReactNode; below: React.ReactNode }) => (
   <>
     <span className="block truncate text-ink">{top}</span>
-    <span title={below} className="block truncate text-helper font-normal text-ink-meta">{below}</span>
+    <span title={typeof below === "string" ? below : undefined} className="block truncate text-helper font-normal text-ink-meta">{below}</span>
   </>
 );
 

@@ -2,9 +2,10 @@ import { ending } from "../../transport/bookings/booking.ts";
 import { code, text, type Errors } from "../../transport/contact.ts";
 import type { Kind, Lists } from "../lists.ts";
 import { readRupees } from "../contacts/contact.ts";
+import { lotsOf, soldFrom } from "./lots.ts";
 
 /** A product as it was when billed, so a later change to the product leaves old bills alone. */
-export type Item = { productId: number; name: string; hsn: string; gst: number; bags: number; /** Rupees for a bag before GST, up to two decimals. */ rate: number };
+export type Item = { productId: number; name: string; hsn: string; gst: number; bags: number; /** Rupees for a bag before GST, up to two decimals. */ rate: number; /** On a sale, the purchase the bags came from. Left out when it was not chosen. */ purchaseId?: number };
 export type Bill = {
   id: number;
   kind: Kind;
@@ -121,7 +122,29 @@ export function readBill(form: Record<string, string>, kind: Kind, { contacts, p
     // The name and tax stay as they were on this bill, even if the product has changed since
     const before = current?.items.find(({ productId }) => productId === product.id);
     const { name, hsn, gst } = before ?? product;
-    bill.items.push({ productId: product.id, name, hsn, gst, bags, rate: Number(price) });
+    const item: Item = { productId: product.id, name, hsn, gst, bags, rate: Number(price) };
+    const purchaseId = kind === "sale" ? Number(form[`purchaseId${end}`]) : 0;
+    if (purchaseId) {
+      const purchase = bills.find((one) => one.id === purchaseId && one.kind === "purchase" && !one.cancelled);
+      // What this bill had taken before is free again, and lines above this one have taken theirs
+      const lot = purchase && lotsOf(purchase, bills.filter(({ id }) => id !== current?.id)).find(({ productId }) => productId === product.id);
+      const left = lot ? lot.left - bill.items.reduce((sum, one) => sum + (one.purchaseId === purchaseId && one.productId === product.id ? one.bags : 0), 0) : 0;
+      if (!lot) errors[`purchaseId${end}`] = "This product was not on that purchase.";
+      else if (purchase.date > bill.date) errors[`purchaseId${end}`] = "This was bought after the date of the sale.";
+      else if (bags > left) errors[`bags${end}`] ??= `Only ${left} bags are left from ${billRef(purchase)}.`;
+      item.purchaseId = purchaseId;
+    }
+    bill.items.push(item);
+  }
+
+  // Bags already sold from a purchase have to stay on it
+  const sold = kind === "purchase" && current ? soldFrom(current.id, bills) : [];
+  if (sold.some(({ sale }) => sale.date < bill.date)) errors.date ??= "Some of this was sold before this date.";
+  for (const productId of new Set(sold.map(({ item }) => item.productId))) {
+    const taken = sold.reduce((sum, { item }) => sum + (item.productId === productId ? item.bags : 0), 0);
+    const kept = bill.items.reduce((sum, item) => sum + (item.productId === productId ? item.bags : 0), 0);
+    const at = bill.items.findIndex((item) => item.productId === productId);
+    if (kept < taken) errors[at < 0 ? "productId" : `bags${ending(at)}`] ??= `${taken} bags of ${sold.find(({ item }) => item.productId === productId)!.item.name} from this purchase are already sold.`;
   }
   return { bill, errors };
 }

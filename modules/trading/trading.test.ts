@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { dealsOf, saleLines } from "./bills/lots.ts";
+import { historyOf } from "./ledger/history.ts";
 import { inWords, readBill, seriesOf, totals, type Bill } from "./bills/bill.ts";
 import type { Lists, TradeContact } from "./lists.ts";
 import { billMoney, paymentsOn, settle, statement } from "./payments/payment.ts";
@@ -95,4 +97,35 @@ test("a sale, a payment and a pending bill each message the right side, once", (
   const bad = (form: Record<string, string>) => Object.keys(readTemplate({ name: "New", event: "sale", recipient: "customer", message: "{bill}", ...form }, [], RULES).errors);
   assert.deepEqual([bad({}), bad({ recipient: "supplier" }), bad({ event: "received" }), bad({ event: "manual", message: "{balance}" })], [[], ["recipient"], ["message"], []]);
   assert.deepEqual(letters(template("manual", "supplier", "Hi"), { contact: lists.contacts[0] }, lists, NOW), []);
+});
+
+test("bags on a sale come from a purchase that still has them, and show both prices", () => {
+  const bought = bill(1, 2, "2026-12-05", 100, { kind: "purchase", items: [item(60, 300), item(40, 310)] }); // 304 a bag
+  const taken = (id: number, bags: number, more: Partial<Bill> = {}) => bill(id, 1, "2026-12-10", 0, { items: [{ ...item(bags, 350), purchaseId: 1 }], ...more });
+  const bills = [bought, taken(2, 30), taken(3, 50, { cancelled: true }), bill(4, 1, "2026-12-11", 5)];
+  assert.deepEqual(dealsOf(bills).map(({ sale, bags, rate, profit, lot }) => [sale?.id, bags, lot.rate, rate, profit]), [[2, 30, 304, 350, 1380], [undefined, 70, 304, 0, 0]]);
+
+  const lists: Lists = { contacts: [contact(1, "customer"), contact(2, "supplier")], products: [{ id: 1, name: "PPC", hsn: "2523", gst: 18, active: true }, { id: 2, name: "OPC", hsn: "2523", gst: 18, active: true }], bills, payments: [], business: NO_BUSINESS, templates: [] };
+  const sell = (more: object, current?: Bill) => readBill({ contactId: "1", date: "2026-12-12", productId: "1", bags: "70", rate: "350", purchaseId: "1", ...more }, "sale", lists, "2026-12-26", current);
+  assert.deepEqual([sell({}).errors, sell({}).bill.items[0].purchaseId, sell({ purchaseId: "" }).bill.items[0].purchaseId], [{}, 1, undefined]);
+  const bad = (more: object, current?: Bill) => Object.keys(sell(more, current).errors);
+  assert.deepEqual([bad({ bags: "71" }), bad({ bags: "100" }, bills[1]), bad({ bags: "40", productId2: "1", bags2: "31", rate2: "350", purchaseId2: "1" })], [["bags"], [], ["bags2"]]);
+  assert.deepEqual([bad({ productId: "2" }), bad({ purchaseId: "4" }), bad({ date: "2026-12-04" })], [["purchaseId"], ["purchaseId"], ["purchaseId"]]);
+
+  const change = (more: object) => Object.keys(readBill({ contactId: "2", date: "2026-12-05", productId: "1", bags: "30", rate: "300", ...more }, "purchase", lists, "2026-12-26", bought).errors);
+  assert.deepEqual([change({}), change({ bags: "29" }), change({ productId: "2" }), change({ date: "2026-12-11" })], [[], ["bags"], ["productId"], ["date"]]);
+});
+
+test("the history of a bill has both sides, with every payment", () => {
+  const bills = [
+    bill(1, 2, "2026-12-05", 100, { kind: "purchase", items: [item(100, 300)] }),
+    bill(2, 1, "2026-12-10", 0, { items: [{ ...item(30, 350), purchaseId: 1 }, item(10, 360)] }),
+    bill(3, 3, "2026-12-11", 0, { items: [{ ...item(20, 340), purchaseId: 1 }] }),
+  ];
+  const lists = { bills, contacts: [contact(1, "customer"), contact(2, "supplier"), contact(3, "customer")], payments: [pay(1, 2, 5000, "2026-12-05"), pay(2, 1, 14100, "2026-12-12"), pay(3, 3, 800, "2026-12-13")] };
+  const steps = (at: number) => historyOf(bills[at], lists).map(({ what, bill: { id }, billed, paid, left }) => [what, id, billed || paid, left]);
+  assert.deepEqual(steps(0), [["Bought", 1, 30000, 30000], ["Paid", 1, 5000, 25000], ["Sold", 2, 14100, 14100], ["Sold", 3, 6800, 6800], ["Received", 2, 14100, 0], ["Received", 3, 800, 6000]]);
+  assert.deepEqual(steps(2), [["Bought", 1, 30000, 30000], ["Paid", 1, 5000, 25000], ["Sold", 3, 6800, 6800], ["Received", 3, 800, 6000]]);
+  assert.equal(historyOf(bills[2], lists)[0].goods, "20 bags PPC at ₹300.00, from a bill of 100 bags");
+  assert.deepEqual(saleLines(bills).map(({ sale, lot, profit }) => [sale.id, lot?.purchase.id, profit]), [[3, 1, 800], [2, 1, 1500], [2, undefined, 0]]);
 });

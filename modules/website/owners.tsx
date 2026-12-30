@@ -1,13 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Field, inputClass } from "@/components/ui/field";
-import { Icon } from "@/components/ui/icon";
-import { code, type Errors } from "@/modules/transport/contact";
-import { formatVehicle, TYRE_OPTIONS } from "@/modules/transport/transporters/transporter";
+import { useState } from "react";
+import { Field } from "@/components/ui/field";
+import { formatVehicle } from "@/modules/transport/transporters/transporter";
 import type { Texts } from "./content";
-import { readLorry, whatsapp } from "./enquiry";
-import { sendClass } from "./planner";
+import { readNumbers, readOffer } from "./enquiry";
+import { SendRequest, useRequest } from "./request-form";
 import { TownField } from "./town-field";
 
 /** Two notes together, as a lorry's air horn. */
@@ -64,46 +62,34 @@ function Back({ number, honks }: { number: string; honks: number }) {
   );
 }
 
-/** For people with lorries: their number goes on the lorry, and their details to WhatsApp. */
+/** For people with lorries: their first number goes on the lorry, and their details to the office. */
 export function Owners({ texts }: { texts: Texts }) {
-  const [form, setForm] = useState({ number: "", tyres: "", town: "" });
-  const [errors, setErrors] = useState<Errors>({});
+  const [typed, setTyped] = useState({ name: "", phone: "", lorries: "", numbers: "", town: "" });
   const [honks, setHonks] = useState(0);
-  const set = (key: keyof typeof form) => (value: string) => setForm((last) => ({ ...last, [key]: value }));
-
-  function send(event: FormEvent) {
-    event.preventDefault();
-    const lorry = readLorry(form, texts);
-    setErrors(lorry.errors);
-    const wrong = Object.keys(lorry.errors)[0];
-    if (wrong) document.getElementById(`lorry-${wrong}`)?.focus();
-    else open(whatsapp(lorry.message, texts.phone), "_blank", "noopener");
-  }
+  const set = (key: keyof typeof typed) => (value: string) => setTyped((last) => ({ ...last, [key]: value }));
+  const { form, errors, ...sending } = useRequest("lorry", () => ({ form: typed, errors: readOffer(typed).errors }));
+  const box = (key: keyof typeof typed) => ({ id: `lorry-${key}`, value: typed[key], onChange: (event: React.ChangeEvent<HTMLInputElement>) => set(key)(event.target.value), error: errors[key], className: "h-12! text-base!" });
 
   return (
     <section id="owners" className="scroll-mt-16 overflow-hidden bg-sidebar text-white">
       <div className="mx-auto grid max-w-[84rem] items-center gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:gap-20 lg:px-12 lg:py-24">
         <div className="mx-auto w-full max-w-[21rem] text-center lg:max-w-[30rem]">
-          <Back number={formatVehicle(code(form, "number")).slice(0, 14) || "WB 41 A 1234"} honks={honks} />
+          <Back number={formatVehicle(readNumbers(typed.numbers)[0] ?? "").slice(0, 14) || "WB 41 A 1234"} honks={honks} />
           <button type="button" onClick={() => { setHonks((count) => count + 1); sound(); }} className="mt-6 h-11 rounded-control bg-[#ffc93c] px-6 text-[0.9375rem] font-semibold text-ink transition-colors hover:bg-[#ffd76b] focus-visible:outline-white">{texts.hornButton}</button>
         </div>
-        <form onSubmit={send} onChange={() => setErrors({})} noValidate className="[&_label]:text-white [&_p.text-danger]:text-[#ffaba3]">
+        <form {...form} className="[&_p.text-ink-meta]:text-white/70 [&_label]:text-white [&_p.text-danger]:text-[#ffaba3]">
           <h2 className="text-[clamp(2rem,3.6vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.03em] text-balance text-white">{texts.ownersTitle}</h2>
           <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-white/80">{texts.ownersText}</p>
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            <Field {...box("name")} label="Owner name" maxLength={60} autoComplete="name" />
+            <Field {...box("phone")} label="Mobile number" type="tel" maxLength={16} autoComplete="tel" />
+            <Field {...box("lorries")} label="Total lorries" inputMode="numeric" maxLength={3} autoComplete="off" />
+            <TownField id="lorry-town" label="Stands in" value={typed.town} onValue={set("town")} error={errors.town} />
             <div className="sm:col-span-2">
-              <Field id="lorry-number" label="Lorry number" placeholder="WB 41 A 1234" value={form.number} onChange={(event) => set("number")(event.target.value)} error={errors.number} maxLength={16} autoComplete="off" autoCapitalize="characters" className="h-12! text-base! uppercase placeholder:normal-case" />
+              <Field {...box("numbers")} label="Lorry numbers" placeholder="WB 41 A 1234, WB 41 B 5678" hint="Put a comma between two numbers." maxLength={400} autoComplete="off" autoCapitalize="characters" className="h-12! text-base! uppercase placeholder:normal-case" />
             </div>
-            <div>
-              <label htmlFor="lorry-tyres" className="mb-1.5 block text-cell font-medium">Tyres</label>
-              <select id="lorry-tyres" value={form.tyres} onChange={(event) => set("tyres")(event.target.value)} aria-invalid={errors.tyres ? true : undefined} aria-describedby="lorry-tyres-message" className={`${inputClass} h-12! w-full text-base! ${errors.tyres ? "border-danger" : "border-field"}`}>
-                {TYRE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-              <p id="lorry-tyres-message" aria-live="polite" className={`text-helper text-danger ${errors.tyres ? "mt-1.5" : ""}`}>{errors.tyres}</p>
-            </div>
-            <TownField id="lorry-town" label="Stands in" value={form.town} onValue={set("town")} error={errors.town} />
           </div>
-          <button className={`${sendClass} mt-7 w-full focus-visible:outline-white`}><Icon name="message" className="size-5" />{texts.ownersButton}</button>
+          <SendRequest {...sending} label={texts.offerButton} thanks={texts.offerThanks} icon="truck" />
         </form>
       </div>
     </section>

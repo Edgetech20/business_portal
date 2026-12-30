@@ -11,7 +11,7 @@ const under = <Some extends Record<string, Text>>(heading: string, texts: Some) 
 /** Every text on the website, by the tab it is edited in, with the wording used until it is changed. */
 export const TEXTS = {
   contact: {
-    ...under("Enquiries from the website", { phone: line("WhatsApp number they go to", "7797548849", 16) }),
+    ...under("WhatsApp", { phone: line("Number people write to", "7797548849", 16) }),
     ...under("Footer", {
       footerName: line("Company name", "Joy Guru Transport", 80),
       footerAbout: words("About the company", "Lorry booking for your load, from Burdwan, West Bengal.", 300),
@@ -48,9 +48,10 @@ export const TEXTS = {
   plan: {
     ...under("Form", {
       planTitle: line("Heading", "Plan your load", 80),
-      planText: words("Text", "Fill it in and send it to us on WhatsApp. We find the lorry and reply."),
+      requestText: words("Text", "Fill it in and send it to us. We find the lorry and call you back."),
       materialHint: line("Example materials", "Rice, steel, tiles, machinery"),
-      planButton: line("Send button", "Send on WhatsApp", 40),
+      requestButton: line("Send button", "Send order request", 40),
+      requestThanks: words("After it is sent", "Thank you. We have your request and will call you soon."),
     }),
     ...under("Towns shown first", { fromTown: line("Pickup", "Burdwan"), toTown: line("Drop", "Patna") }),
     ...under("Tonnes each lorry carries", {
@@ -61,16 +62,15 @@ export const TEXTS = {
       tonnes16: line("16 tyres", "35", 3),
       tonnes18: line("18 tyres", "40", 3),
     }),
-    ...under("WhatsApp message", { loadGreeting: line("First line", "Hello Joy Guru Transport, I need a lorry.", 120) }),
   },
   owners: {
     ...under("Form", {
       ownersTitle: line("Heading", "Own a lorry? Carry our loads.", 80),
       ownersText: words("Text", "Brokerage is one fixed amount for the trip, set by the size of the lorry. The freight comes to you straight from the company."),
-      ownersButton: line("Send button", "Send my lorry on WhatsApp", 40),
+      offerButton: line("Send button", "Send my lorry details", 40),
+      offerThanks: words("After it is sent", "Thank you. We have your details and will call you when there is a load."),
       hornButton: line("Horn button", "Sound the horn", 30),
     }),
-    ...under("WhatsApp message", { lorryGreeting: line("First line", "Hello Joy Guru Transport, I have a lorry for loads.", 120) }),
   },
   shown: { showPlan: line("Plan a load", "yes", 3), showOwners: line("Lorry owners", "yes", 3), showQuestions: line("Questions", "yes", 3) },
   names: {

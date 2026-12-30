@@ -20,6 +20,7 @@ export const TITLES: Record<string, Record<string, string>> = {
     "POST /transporters": "Transporter added", "PUT /transporters/:id": "Transporter changed", "PUT /transporters/active": "Transporter status changed", "DELETE /transporters/:id": "Transporter deleted",
     "POST /transporters/:id/vehicles": "Vehicle added", "PUT /transporters/:id/vehicles/:id": "Vehicle changed", "DELETE /transporters/:id/vehicles/:id": "Vehicle deleted",
     "POST /trips": "Booking added", "PUT /trips/:id": "Booking changed", "DELETE /trips/:id": "Booking deleted", "POST /trips/:id/step": "Booking moved on a step", "POST /trips/:id/undo": "Booking step undone",
+    "PUT /requests/:id/closed": "Order request closed or opened", "DELETE /requests/:id": "Order request deleted", "PUT /offers/:id/closed": "Lorry offer closed or opened", "DELETE /offers/:id": "Lorry offer deleted",
     "PUT /trips/:id/dispute": "Dispute recorded", "DELETE /trips/:id/dispute": "Dispute cleared",
     "POST /trips/:id/documents": "Document added", "DELETE /documents/:id": "Document deleted",
     "POST /payments": "Payment recorded", "POST /payments/:id/reverse": "Payment reversed",
@@ -71,7 +72,7 @@ export function savedAt(area: string, path: string, id: number, lists: Lists) {
   return row ? nameOf(area, list, row) : "";
 }
 
-const LABELS: Record<string, string> = { gstin: "GSTIN", gst: "GST", igst: "IGST", hsn: "HSN", pan: "PAN", ifsc: "IFSC", upi: "UPI ID", contact: "Contact person", contactId: "Customer or supplier", partyId: "Party", transporterId: "Transporter", event: "When", recipient: "Send to", trip: "Booking", gstOn: "GST on bills", showGstin: "GSTIN on all invoices", loadAt: "Pickup address", unloadAt: "Drop address", due: "Pay by" };
+const LABELS: Record<string, string> = { gstin: "GSTIN", gst: "GST", igst: "IGST", hsn: "HSN", pan: "PAN", ifsc: "IFSC", upi: "UPI ID", contact: "Contact person", contactId: "Customer or supplier", partyId: "Party", transporterId: "Transporter", event: "When", recipient: "Send to", trip: "Booking", gstOn: "GST on bills", showGstin: "GSTIN on all invoices", loadAt: "Pickup address", unloadAt: "Drop address", due: "Pay by", purchaseId: "From purchase" };
 const labelOf = (key: string) => LABELS[key] ?? key.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`).replace(/^./, (letter) => letter.toUpperCase());
 const LINKS: Record<string, string> = { contactId: "contacts", partyId: "parties", transporterId: "transporters" };
 const MAX_VALUE = 400;
@@ -82,6 +83,7 @@ function show(key: string, value: unknown, lists: Lists): string {
   if (key === "design") return wordsIn(value as Design).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (key === "trip") return tripRef(Number(value));
+  if (key === "purchaseId") return billRef({ kind: "purchase", id: Number(value), number: "" });
   if (LINKS[key]) return text((lists[LINKS[key]] as Row[] | undefined)?.find(({ id }) => id === value)?.name ?? value);
   if (Array.isArray(value)) return value.map((one) => Object.entries(one).filter(([part]) => part !== "id" && part !== "productId").map(([part, inner]) => [labelOf(part), show(part, inner, lists)]).filter(([, inner]) => inner).map((pair) => pair.join(" ")).join(", ")).join("; ");
   return text(value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();

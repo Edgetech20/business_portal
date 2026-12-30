@@ -30,7 +30,14 @@ async function save({ form, db, lists: { parties, transporters, payments } }: Ca
 export const bookings: Routes = {
   ...messageRoutes<Lists>("transport", RULES),
   "POST /trips/:id/messages": ({ ids: [id], form, db, lists }) => addByHand(db, "transport", letters(find(lists.templates, Number(form.templateId)), find(lists.trips, id), lists).find(({ phone }) => phone === form.phone), form),
-  "POST /trips": (call) => save(call),
+  // Made from a website request, it is marked on the request too
+  "POST /trips": async (call) => {
+    const request = call.form.requestId ? find(call.lists.requests, Number(call.form.requestId)) : undefined;
+    if (request?.trip) throw new Refused(409, `This request already has a booking, ${tripRef(request.trip)}.`);
+    const reply = await save(call);
+    if (request && "id" in reply) await call.db.orderRequest.update({ where: { id: request.id }, data: { tripId: reply.id, closed: false } });
+    return reply;
+  },
   "PUT /trips/:id": async (call) => save(call, find(call.lists.trips, call.ids[0])),
   "DELETE /trips/:id": async ({ ids: [id], db, lists: { trips, payments, documents } }) => {
     find(trips, id);

@@ -1,5 +1,6 @@
 import { today } from "../../../modules/transport/ledger/ledger.ts";
 import { billRef, numberOf, readBill, seriesOf, totals } from "../../../modules/trading/bills/bill.ts";
+import { soldFrom } from "../../../modules/trading/bills/lots.ts";
 import { readTradeContact, whyKeepContact } from "../../../modules/trading/contacts/contact.ts";
 import type { Kind, Lists } from "../../../modules/trading/lists.ts";
 import { canReverse, readTradePayment, receiptRef } from "../../../modules/trading/payments/payment.ts";
@@ -100,6 +101,8 @@ export const trading: Routes<Lists> = {
   "POST /bills/:id/cancel": async ({ ids: [id], db, lists }) => {
     const bill = find(lists.bills, id);
     if (bill.cancelled) throw new Refused(409, `${billRef(bill)} is already cancelled.`);
+    const sales = [...new Set(soldFrom(id, lists.bills).map(({ sale }) => billRef(sale)))];
+    if (sales.length) throw new Refused(409, `Bags from ${billRef(bill)} are sold in ${sales.slice(0, 3).join(", ")}${sales.length > 3 ? ` and ${sales.length - 3} more` : ""}. Change or cancel those sales first.`);
     return db.tradeBill.update({ where: { id }, data: { cancelled: true }, select });
   },
 

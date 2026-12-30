@@ -39,6 +39,8 @@ before(async () => {
   for (const table of [prisma.tradePayment, prisma.tradeBill, prisma.tradeContact, prisma.tradeProduct, prisma.tradeBusiness] as { deleteMany: () => Promise<unknown> }[]) await table.deleteMany();
   await prisma.whatsappTemplate.updateMany({ data: { active: false } });
   await prisma.whatsappTemplate.deleteMany({ where: { name: { in: ["Booked", "Due", "Test receipt"] } } });
+  await prisma.orderRequest.deleteMany();
+  await prisma.lorryOffer.deleteMany();
   await prisma.user.deleteMany();
   await prisma.log.deleteMany();
   await prisma.user.create({ data: { name: "Admin", username: "admin", phone: "", role: "SUPER_ADMIN", password: await hash("owner pass"), active: true } });
@@ -279,6 +281,12 @@ test("cement is bought and sold on credit, numbered, paid, cancelled and kept", 
   const purchase = await send("POST", `${T}/purchases`, bought);
   assert.deepEqual(await state(purchase.id), ["AB-12", 3425, 2425, "Part paid"]);
   assert.deepEqual((await send("POST", `${T}/purchases`, bought)).bad, ["number"]);
+  // The second sale takes its bags from the purchase, which then has none left and cannot be cancelled
+  const from = { ...sale, purchaseId: String(purchase.id) };
+  assert.equal((await send("PUT", `${T}/bills/${second.id}`, from)).status, 200);
+  assert.equal((await read()).bills.find(({ id }) => id === second.id)!.items[0].purchaseId, purchase.id);
+  assert.deepEqual([(await send("POST", `${T}/sales`, { ...from, bags: "1" })).bad, (await send("PUT", `${T}/bills/${purchase.id}`, { ...bought, bags: "9" })).bad], [["bags"], ["bags"]]);
+  assert.equal((await send("POST", `${T}/bills/${purchase.id}/cancel`)).status, 409);
   assert.deepEqual([(await send("DELETE", `${T}/contacts/${supplier.id}`)).status, (await send("DELETE", `${T}/products/${product.id}`)).status, (await send("DELETE", `${T}/bills/${taxed.id}`)).status], [409, 409, 404]);
 
   assert.deepEqual([(await read()).business.gstOn, (await read()).business.showGstin], [true, false]);
@@ -398,6 +406,50 @@ test("WhatsApp messages go by their templates, once, and never to the wrong pers
   await prisma.whatsappTemplate.deleteMany({ where: { name: { in: ["Booked", "Due"] } } });
 });
 
+test("a load asked for on the website reaches the portal and becomes one booking", async () => {
+  const asked = { from: "Burdwan", to: "Patna", material: "Rice", tonnes: "12", name: "Web Customer", phone: "98765 00001" };
+  const post = (form: object, type = "application/json") => fetch(new URL("/api/request/load", base), { method: "POST", headers: { "content-type": type }, body: JSON.stringify(form) }); // no login
+  assert.deepEqual([(await post({ ...asked, phone: "12" })).status, (await post(asked, "text/plain")).status, (await fetch(new URL("/api/request/load", base))).status], [422, 415, 401]);
+  const { id } = (await (await post({ ...asked, closed: "yes", tripId: "1", tyres: "99" })).json()) as { id: number };
+  const request = async () => (await lists()).requests.find((one) => one.id === id)!;
+  const { at, ...saved } = await request();
+  assert.ok(Date.now() - Date.parse(at) < 60_000);
+  assert.deepEqual(saved, { id, name: "Web Customer", phone: "9876500001", from: "Burdwan", to: "Patna", material: "Rice", tonnes: 12, tyres: 10, closed: false, trip: 0 }); // the rest is not theirs to set
+
+  await send("PUT", `/requests/${id}/closed`, { closed: "yes" });
+  assert.equal((await request()).closed, true);
+  assert.equal((await send("POST", "/trips", { ...order, from: "", requestId: String(id) })).status, 422);
+  assert.equal((await request()).trip, 0);
+  const trip = await send("POST", "/trips", { ...order, requestId: String(id) });
+  assert.deepEqual([(await request()).trip, (await request()).closed], [trip.id, false]);
+  assert.deepEqual([(await send("POST", "/trips", { ...order, requestId: String(id) })).status, (await send("PUT", `/requests/${id}/closed`, { closed: "yes" })).status], [409, 409]);
+  await send("DELETE", `/trips/${trip.id}`);
+  assert.equal((await request()).trip, 0);
+
+  for (let i = 1; i < 5; i++) assert.equal((await post(asked)).status, 200);
+  assert.deepEqual([(await post(asked)).status, (await post({ ...asked, phone: "9876500002" })).status], [429, 200]);
+  assert.equal((await send("DELETE", `/requests/${id}`)).status, 200);
+  assert.equal(await request(), undefined);
+});
+
+test("lorries offered on the website become one transporter", async () => {
+  const offered = { name: "Web Owner", phone: "9876500003", lorries: "2", numbers: "WB 41 Z 1001, WB 41 Z 1002", town: "Asansol" };
+  const post = async (form: object) => (await fetch(new URL("/api/request/lorry", base), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(form) })).json() as Promise<{ id: number; errors?: object }>;
+  assert.deepEqual(Object.keys((await post({ ...offered, lorries: "1" })).errors!), ["numbers"]);
+  const { id } = await post(offered);
+  const offer = async () => (await lists()).offers.find((one) => one.id === id)!;
+  const { at: _, ...saved } = await offer();
+  assert.deepEqual(saved, { id, name: "Web Owner", phone: "9876500003", lorries: 2, numbers: "WB41Z1001,WB41Z1002", town: "Asansol", closed: false, transporterId: 0 });
+  const details = { name: "Web Owner", phone: "9876500003", city: "Asansol", offerId: String(id) };
+  const added = await send("POST", "/transporters", details);
+  assert.equal((await offer()).transporterId, added.id);
+  assert.deepEqual([(await send("POST", "/transporters", { ...details, name: "Again" })).status, (await send("PUT", `/offers/${id}/closed`, { closed: "yes" })).status], [409, 409]);
+  await send("DELETE", `/transporters/${added.id}`);
+  await send("PUT", `/offers/${id}/closed`, { closed: "yes" });
+  assert.deepEqual([(await offer()).transporterId, (await offer()).closed], [0, true]);
+  assert.equal((await send("DELETE", `/offers/${id}`)).status, 200);
+});
+
 test("requests that are not from the screens are refused", async () => {
   const post = (body: string, type: string) => ask(`${base}/expenses`, { method: "POST", headers: { "content-type": type }, body });
   assert.deepEqual([(await post("{}", "text/plain")).status, (await post("[", "application/json")).status, (await post("[]", "application/json")).status], [415, 400, 400]);
@@ -409,7 +461,7 @@ test("requests that are not from the screens are refused", async () => {
 test("logins, changes, messages and errors are logged, for the owner only", async () => {
   const logs = async (as = cookie) => fetch(new URL(`/api/logs?from=${today()}&to=${today()}`, base), { headers: { cookie: as } });
   const last = async (count = 1) => ((await (await logs()).json()) as Logs).logs.slice(0, count);
-  const routes = { transport: { ...(await import("./transport/contacts.ts")).contacts, ...(await import("./transport/bookings.ts")).bookings, ...(await import("./transport/money.ts")).money }, trading: (await import("./trading/trading.ts")).trading, account: accountRoutes, website: (await import("./website/website.ts")).website };
+  const routes = { transport: { ...(await import("./transport/contacts.ts")).contacts, ...(await import("./transport/bookings.ts")).bookings, ...(await import("./transport/money.ts")).money, ...(await import("./transport/requests.ts")).requests }, trading: (await import("./trading/trading.ts")).trading, account: accountRoutes, website: (await import("./website/website.ts")).website };
   for (const [area, all] of Object.entries(routes)) assert.deepEqual(Object.keys(TITLES[area]).sort(), Object.keys(all).sort(), area);
 
   const { id } = await send("POST", "/parties", { name: "Log Party", phone: "9876543210", city: "Burdwan" });

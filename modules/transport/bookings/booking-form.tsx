@@ -7,8 +7,9 @@ import { Field } from "@/components/ui/field";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { rupees } from "@/lib/format";
 import { rateFor } from "../brokerage/rates";
-import { code } from "../contact";
+import { code, formatPhone } from "../contact";
 import { today, tripRef, type Load, type Trip } from "../ledger/ledger";
+import type { OrderRequest } from "../requests/request";
 import { useTransport } from "../store";
 import { findLorry, formatVehicle, PLATE } from "../transporters/transporter";
 import { ending, MAX_LOADS } from "./booking";
@@ -20,14 +21,15 @@ type Typed = Record<keyof Load, string> & { key: number };
 const LOAD_FIELDS = ["partyId", "material", "tonnes", "from", "to", "loadAt", "unloadAt"] as const;
 const EMPTY: Typed = { key: 0, partyId: "", material: "", tonnes: "", from: "", to: "", loadAt: "", unloadAt: "" };
 
-/** Adds an order, or edits one. The lorry can be chosen now or later. */
-export function BookingForm({ trip, onSaved, onClose }: { trip?: Trip; onSaved: (message: string, id: number) => void; onClose: () => void }) {
+/** Adds an order, or edits one. The lorry can be chosen now or later. A website request fills in the load. */
+export function BookingForm({ trip, request, onSaved, onClose }: { trip?: Trip; request?: OrderRequest; onSaved: (message: string, id: number) => void; onClose: () => void }) {
   const { parties, transporters, rates, send } = useTransport();
+  const customer = request && parties.find(({ phone, active }) => active && phone === request.phone);
   const [vehicle, setVehicle] = useState(formatVehicle(trip?.vehicle ?? "")); // as typed
   const [driver, setDriver] = useState({ name: trip?.driver ?? "", phone: trip?.driverPhone ?? "" });
   const savedBrokerage = trip?.transporterId ? String(trip.brokerage) : "";
   const [brokerage, setBrokerage] = useState(savedBrokerage);
-  const [loads, setLoads] = useState<Typed[]>(() => trip?.loads.map((load, key) => ({ ...load, key, partyId: String(load.partyId), tonnes: String(load.tonnes || "") })) ?? [EMPTY]);
+  const [loads, setLoads] = useState<Typed[]>(() => trip?.loads.map((load, key) => ({ ...load, key, partyId: String(load.partyId), tonnes: String(load.tonnes || "") })) ?? [request ? { ...EMPTY, partyId: String(customer?.id ?? ""), material: request.material, tonnes: String(request.tonnes), from: request.from, to: request.to } : EMPTY]);
   // The map waits for a pause in typing, so it does not jump to every town on the way to a longer name
   const [mapped, setMapped] = useState(loads);
   useEffect(() => {
@@ -59,7 +61,7 @@ export function BookingForm({ trip, onSaved, onClose }: { trip?: Trip; onSaved: 
   const pick = (list: { id: number; name: string; active: boolean }[], ...current: (number | undefined)[]) => list.filter(({ active, id }) => active || current.includes(id)).map(({ id, name }): [string, string] => [String(id), name]);
 
   async function save(values: FormValues) {
-    const { id, errors } = await (trip ? send("PUT", `/trips/${trip.id}`, values) : send("POST", "/trips", values));
+    const { id, errors } = await (trip ? send("PUT", `/trips/${trip.id}`, values) : send("POST", "/trips", { ...values, ...(request && { requestId: String(request.id) }) }));
     if (id) onSaved(`${tripRef(id)} ${trip ? "updated" : "added"}`, id);
     return errors;
   }
@@ -83,6 +85,7 @@ export function BookingForm({ trip, onSaved, onClose }: { trip?: Trip; onSaved: 
         const brokerageField = field("brokerage");
         return (
           <>
+            {request && <p className="rounded-media bg-band-blue px-4 py-3 text-cell text-ink sm:px-5">Asked for by <strong className="font-semibold">{request.name}</strong>, {formatPhone(request.phone)}.{!customer && " This number is not in Parties. Add them there first, or choose the party."}</p>}
             <Group icon="expense" title="Booking" className="sm:grid-cols-2">
               <Field {...field("date")} label="Booking date" type="date" defaultValue={trip?.date ?? today()} max={today()} />
             </Group>

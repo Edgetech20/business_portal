@@ -28,7 +28,10 @@ export const tradingModule: BusinessModule = {
     },
     {
       label: "Finance",
-      screens: [{ slug: "payments", name: "Payments", detail: "Received from customers and paid to suppliers.", icon: "rupee" }],
+      screens: [
+        { slug: "payments", name: "Payments", detail: "Received from customers and paid to suppliers.", icon: "rupee" },
+        { slug: "ledger", name: "Ledger", detail: "Every purchase and sale, with prices, payments and full history.", icon: "ledger" },
+      ],
     },
     {
       label: "Reports",

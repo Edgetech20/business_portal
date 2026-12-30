@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { FigureBanner, type Figure } from "@/components/brand/figure-banner";
+import { Icon } from "@/components/ui/icon";
 import { Panel } from "@/components/ui/panel";
 import { formatDate, rupees } from "@/lib/format";
 import { canReverse, partyNames, paymentRef, today, tripRef, type Trip } from "../ledger/ledger";
 import { TripBadge } from "../ledger/trip-badge";
 import { lastMonths } from "../reports/report";
+import { isNew } from "../requests/request";
 import { useTransport } from "../store";
 import { SplitPanel } from "./split-panel";
 import { TrendPlot } from "./trend-plot";
@@ -18,6 +20,7 @@ type Entry = { ref: string; name: string; date: string; amount: number; status: 
 export function Overview({ startsNight }: { startsNight: boolean }) {
   const lists = useTransport();
   const { parties, transporters, trips, payments } = lists;
+  const waiting = [...lists.requests, ...lists.offers].filter(isNew).length;
   const months = lastMonths(lists, today());
   const [before, now] = months.slice(-2);
 
@@ -42,6 +45,11 @@ export function Overview({ startsNight }: { startsNight: boolean }) {
 
   return (
     <>
+      {waiting > 0 && (
+        <Link href="/transport/website-requests" className="mb-4 flex items-center gap-3 rounded-media bg-wait-soft px-5 py-3.5 text-body font-medium text-wait hover:underline">
+          <Icon name="globe" />{waiting} new {waiting === 1 ? "request" : "requests"} from the website
+        </Link>
+      )}
       <FigureBanner slug="transport" startsNight={startsNight} figures={figures} />
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

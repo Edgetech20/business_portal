@@ -25,14 +25,14 @@ model Party {
 }
 
 model Transporter {
-  id       Int       @id @default(autoincrement())
-  name     String    @unique @db.VarChar(100)
-  contact  String    @db.VarChar(60)
-  phone    String    @db.VarChar(10)
-  city     String    @db.VarChar(60)
-  address  String    @db.VarChar(200)
-  gstin    String    @db.VarChar(15)
-  pan      String    @db.VarChar(10)
+  id       Int          @id @default(autoincrement())
+  name     String       @unique @db.VarChar(100)
+  contact  String       @db.VarChar(60)
+  phone    String       @db.VarChar(10)
+  city     String       @db.VarChar(60)
+  address  String       @db.VarChar(200)
+  gstin    String       @db.VarChar(15)
+  pan      String       @db.VarChar(10)
   /// Brokerage they already owed when added.
   opening  Int
   active   Boolean
@@ -40,6 +40,7 @@ model Transporter {
   drivers  Driver[]
   trips    Trip[]
   payments Payment[]
+  offers   LorryOffer[]
 
   @@map("transporters")
 }
@@ -109,8 +110,50 @@ model Trip {
   payments      Payment[]
   documents     Document[]
   messages      WhatsappMessage[]
+  requests      OrderRequest[]
 
   @@map("trips")
+}
+
+/// A load someone asked for on the website.
+model OrderRequest {
+  id       Int      @id @default(autoincrement())
+  at       DateTime @default(now())
+  name     String   @db.VarChar(60)
+  phone    String   @db.VarChar(10)
+  from     String   @db.VarChar(60)
+  to       String   @db.VarChar(60)
+  material String   @db.VarChar(60)
+  tonnes   Int
+  /// The lorry the website showed for this weight.
+  tyres    Int
+  /// Put away without a booking.
+  closed   Boolean  @default(false)
+  /// The booking made from it.
+  tripId   Int?
+  trip     Trip?    @relation(fields: [tripId], references: [id], onDelete: SetNull)
+
+  @@map("order_requests")
+}
+
+/// Lorries an owner offered on the website.
+model LorryOffer {
+  id            Int          @id @default(autoincrement())
+  at            DateTime     @default(now())
+  name          String       @db.VarChar(60)
+  phone         String       @db.VarChar(10)
+  /// How many they have. Not every number has to be given.
+  lorries       Int
+  /// Joined with commas.
+  numbers       String       @db.VarChar(255)
+  town          String       @db.VarChar(60)
+  /// Put away without adding them.
+  closed        Boolean      @default(false)
+  /// The transporter added from it.
+  transporterId Int?
+  transporter   Transporter? @relation(fields: [transporterId], references: [id], onDelete: SetNull)
+
+  @@map("lorry_offers")
 }
 
 /// One consignment on a lorry: a party's goods, from one place to another.
@@ -266,7 +309,9 @@ model TradeBill {
   note      String            @db.VarChar(200)
   cancelled Boolean           @default(false)
   createdAt DateTime          @default(now())
-  items     TradeBillItem[]
+  items     TradeBillItem[]   @relation("OnBill")
+  /// Sales lines that took bags from this purchase.
+  soldAs    TradeBillItem[]   @relation("SoldFrom")
   messages  WhatsappMessage[]
 
   @@unique([series, serial])
@@ -275,18 +320,21 @@ model TradeBill {
 
 /// The product's name, HSN and GST are kept as they were when billed.
 model TradeBillItem {
-  billId    Int
-  bill      TradeBill    @relation(fields: [billId], references: [id], onDelete: Cascade)
+  billId     Int
+  bill       TradeBill    @relation("OnBill", fields: [billId], references: [id], onDelete: Cascade)
   /// 1 for the first line, 2 for the second and so on.
-  place     Int
-  productId Int
-  product   TradeProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
-  name      String       @db.VarChar(100)
-  hsn       String       @db.VarChar(8)
-  gst       Float
-  bags      Int
+  place      Int
+  productId  Int
+  product    TradeProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
+  name       String       @db.VarChar(100)
+  hsn        String       @db.VarChar(8)
+  gst        Float
+  bags       Int
   /// Rupees for a bag, before GST.
-  rate      Decimal      @db.Decimal(8, 2)
+  rate       Decimal      @db.Decimal(8, 2)
+  /// Sales only: the purchase these bags came from, when it was chosen.
+  purchaseId Int?
+  purchase   TradeBill?   @relation("SoldFrom", fields: [purchaseId], references: [id], onDelete: SetNull)
 
   @@id([billId, place])
   @@map("trade_bill_items")

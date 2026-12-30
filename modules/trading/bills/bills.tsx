@@ -24,7 +24,9 @@ import { billMessage } from "../whatsapp/messages";
 import { NotifyButton } from "../whatsapp/notify";
 import { bagsOf, billRef, metricTons, totals, type Item } from "./bill";
 import { BillForm } from "./bill-form";
+import { BAGS, PROFIT, RECEIVED, SOLD_AT, soldTo } from "../ledger/ledger-page";
 import { Invoice, summaryOf, two } from "./invoice";
+import { dealsOf, type Deal } from "./lots";
 
 const STATES: Record<State, "ok" | "info" | "wait" | "danger" | "neutral"> = { Paid: "ok", "Part paid": "info", Pending: "wait", Overdue: "danger", Cancelled: "neutral" };
 export const BillBadge = ({ state }: { state: State }) => <Badge tone={STATES[state]}>{state}</Badge>;
@@ -84,8 +86,8 @@ export function BillList({ kind }: { kind: Kind }) {
         search={{ hint: `Search bill, ${words.who.toLowerCase()} or product`, text: (row) => [billRef(row), row.number, contactOf(row).name, contactOf(row).phone, row.vehicle, goods(row)].join(" ") }}
         filter={{
           label: `All ${words.noun[1]}`,
-          options: [["open", "Anything pending"], ...Object.keys(STATES).map((state): [string, string] => [state, state]), ["gst", "With GST"], ["plain", "Without GST"], ...(kind === "sale" ? CUSTOMER_TYPES.map((type): [string, string] => [type, type]) : [])],
-          match: (row, choice) => (choice === "open" ? row.pending > 0 : choice === "gst" ? row.gst : choice === "plain" ? !row.gst : row.state === choice || contactOf(row).type === choice),
+          options: [["open", "Anything pending"], ...Object.keys(STATES).map((state): [string, string] => [state, state]), ["gst", "With GST"], ["plain", "Without GST"], ...(kind === "sale" ? [["unlinked", "Purchase not chosen"] as [string, string]] : []), ...(kind === "sale" ? CUSTOMER_TYPES.map((type): [string, string] => [type, type]) : [])],
+          match: (row, choice) => (choice === "open" ? row.pending > 0 : choice === "gst" ? row.gst : choice === "plain" ? !row.gst : choice === "unlinked" ? !row.cancelled && row.items.some(({ purchaseId }) => !purchaseId) : row.state === choice || contactOf(row).type === choice),
         }}
         date={({ date }) => date}
         exportName={words.noun[1]}
@@ -115,6 +117,10 @@ export function BillPage({ kind, id }: { kind: Kind; id: number }) {
   if (!bill) return <Missing what={words.noun[0]} href={words.href} all={words.title} icon={words.icon} />;
   const contact = contacts.find((one) => one.id === bill.contactId)!;
   const { lines } = totals(bill);
+  const all = billMoney(bills, contacts, payments, today());
+  const nameOf = ({ contactId }: BillMoney) => contacts.find((one) => one.id === contactId)!.name;
+  const deals = dealsOf(all).filter(({ lot, sale }) => (kind === "sale" ? sale?.id === id : lot.purchase.id === id));
+  const sold = deals.reduce((sum, { sale, bags }) => sum + (sale ? bags : 0), 0);
   const account = settle(contact, bills, payments);
   const bags = bagsOf(bill);
   const late = bill.due ? daysBetween(bill.due, today()) : 0;
@@ -199,6 +205,35 @@ export function BillPage({ kind, id }: { kind: Kind; id: number }) {
               name={({ name }) => name}
               emptyHint=""
             />
+            {kind === "purchase" && !bill.cancelled && (
+              <DataTable
+                title={`Sold to, ${sold.toLocaleString("en-IN")} of ${bags.toLocaleString("en-IN")} bags`}
+                noun={["sale", "sales"]}
+                icon="invoice"
+                rows={deals}
+                columns={[soldTo(nameOf), ...(new Set(bill.items.map(({ productId }) => productId)).size > 1 ? [{ label: "Product", cell: ({ lot }: Deal) => lot.name, value: ({ lot }: Deal) => lot.name }] : []), BAGS, SOLD_AT, PROFIT, RECEIVED]}
+                name={({ id: row }) => String(row)}
+                emptyHint=""
+              />
+            )}
+            {kind === "sale" && deals.length > 0 && (
+              <DataTable
+                title="Bought from"
+                noun={["purchase", "purchases"]}
+                icon="bag"
+                rows={deals}
+                columns={[
+                  { label: "Supplier", cell: ({ lot }) => <TwoLines top={nameOf(lot.purchase)} below={<><Link href={`/trading/purchases/${lot.purchase.id}`} className="text-primary-deep hover:underline">{billRef(lot.purchase)}</Link>, {shortDate(lot.purchase.date)}</>} />, value: ({ lot }) => nameOf(lot.purchase) },
+                  { label: "Product", cell: ({ lot }) => lot.name, value: ({ lot }) => lot.name },
+                  BAGS,
+                  { label: "Bought at", cell: ({ lot }) => `₹${two.format(lot.rate)}`, value: ({ lot }) => lot.rate, right: true },
+                  SOLD_AT,
+                  PROFIT,
+                ]}
+                name={({ id: row }) => String(row)}
+                emptyHint=""
+              />
+            )}
           </div>
           <Panel title="Payment">
             <div className="border-t border-line p-5">

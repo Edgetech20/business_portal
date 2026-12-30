@@ -15,7 +15,7 @@ export async function readTrading(db: Prisma.TransactionClient): Promise<Lists> 
   return {
     contacts: contacts.map((one) => ({ ...one, kind: one.kind as TradeContact["kind"] })),
     products,
-    bills: bills.map((bill) => ({ ...bill, kind: bill.kind as Kind, date: fromDate(bill.date), due: fromDate(bill.due), items: bill.items.map((item) => ({ ...item, rate: Number(item.rate) })) })),
+    bills: bills.map((bill) => ({ ...bill, kind: bill.kind as Kind, date: fromDate(bill.date), due: fromDate(bill.due), items: bill.items.map(({ purchaseId, ...item }) => ({ ...item, rate: Number(item.rate), ...(purchaseId && { purchaseId }) })) })),
     payments: payments.map(({ reversesId, date, ...payment }) => ({ ...payment, date: fromDate(date), ...(reversesId && { reverses: reversesId }) })),
     business: business ?? NO_BUSINESS,
     templates: await readTemplates(db, "trading"),

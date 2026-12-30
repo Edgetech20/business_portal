@@ -8,7 +8,7 @@ import { happened, letters, outgoing, reminders, RULES } from "./message.ts";
 
 const NOW = "2026-12-24";
 const template: Template = { id: 1, name: "T", event: "booked", recipient: "party", phone: "", days: 0, time: "", message: "{name} {material} {weight} {route}", active: true };
-const lists: Lists = { parties: SAMPLE_PARTIES, transporters: SAMPLE_TRANSPORTERS, trips: SAMPLE_TRIPS, payments: SAMPLE_PAYMENTS, expenses: [], rates: [], documents: [], templates: [template] };
+const lists: Lists = { parties: SAMPLE_PARTIES, transporters: SAMPLE_TRANSPORTERS, trips: SAMPLE_TRIPS, payments: SAMPLE_PAYMENTS, expenses: [], rates: [], documents: [], templates: [template], requests: [], offers: [] };
 const trip = (id: number) => SAMPLE_TRIPS.find((one) => one.id === id)!;
 const change = (id: number, to: object): Lists => ({ ...lists, trips: SAMPLE_TRIPS.map((one) => (one.id === id ? { ...one, ...to } : one)) });
 

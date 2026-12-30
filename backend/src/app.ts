@@ -14,6 +14,7 @@ import { contacts } from "./transport/contacts.ts";
 import { FILES } from "./transport/files.ts";
 import { readLists } from "./transport/lists.ts";
 import { money } from "./transport/money.ts";
+import { FROM_WEBSITE, requests } from "./transport/requests.ts";
 import { findRoute } from "./transport/roads.ts";
 import { readTrading } from "./trading/lists.ts";
 import { trading } from "./trading/trading.ts";
@@ -35,7 +36,7 @@ const part = <Records extends object>(read: (db: Prisma.TransactionClient, id: n
   }) : undefined),
 });
 const PARTS: Record<string, Part> = {
-  transport: part(readLists, { ...contacts, ...bookings, ...money }),
+  transport: part(readLists, { ...contacts, ...bookings, ...money, ...requests }),
   trading: part(readTrading, trading),
   website: part(readContent, website),
   account: { ...part(readAccount, account), read: async (db, id) => visibleTo(await readAccount(db, id)) },
@@ -164,6 +165,11 @@ export function createApp(prisma: PrismaClient) {
       }
       // Open to everyone: the website's load planner uses it too
       if (name === "route" && !path && request.method === "GET") return send(200, { route: findRoute(searchParams.get("from") ?? "", searchParams.get("to") ?? "") });
+      // What someone sends from the website
+      if (name === "request" && request.method === "POST" && path && Object.hasOwn(FROM_WEBSITE, path)) {
+        const reply = await FROM_WEBSITE[path](prisma, readForm(await readBody(request, 5000)), request);
+        return send("errors" in reply ? 422 : 200, reply);
+      }
       // The website itself, for anyone. The public site has no database and reads it from here
       if (name === "site" && !path && request.method === "GET") return send(200, await readSite(prisma));
       const picture = name === "site" && request.method === "GET" && path?.match(/^\/picture\/(\d{1,9})$/);

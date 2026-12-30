@@ -34,8 +34,14 @@ export const contacts: Routes = {
   },
 
   "POST /transporters": async ({ form, db, lists }) => {
+    // Added from a lorry offer, it is marked on the offer too
+    const offer = form.offerId ? find(lists.offers, Number(form.offerId)) : undefined;
+    if (offer?.transporterId) throw new Refused(409, "This owner is already a transporter.");
     const { details, errors } = readTransporter(form, lists.transporters);
-    return hasErrors(errors) ? { errors } : db.transporter.create({ data: details, select: { id: true } });
+    if (hasErrors(errors)) return { errors };
+    const { id } = await db.transporter.create({ data: details, select: { id: true } });
+    if (offer) await db.lorryOffer.update({ where: { id: offer.id }, data: { transporterId: id, closed: false } });
+    return { id };
   },
   "PUT /transporters/:id": async ({ ids: [id], form, db, lists }) => {
     find(lists.transporters, id);
