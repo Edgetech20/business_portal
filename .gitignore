@@ -8,3 +8,5 @@ backend/generated
 backend/files
 # The linked WhatsApp login. Anyone with this folder can use the account
 backend/whatsapp
+# Notes, kept on the office computer only
+*.md
