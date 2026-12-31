@@ -8,13 +8,13 @@ import { Tabs } from "@/components/ui/tabs";
 import { rupees } from "@/lib/format";
 import { today } from "../../transport/ledger/ledger";
 import { shortDate, TwoLines } from "../../transport/ledger/ledger-page";
-import { bagsOf, billRef, type Bill, type Item } from "../bills/bill";
+import { bagsOf, billRef, cycleOf, type Bill } from "../bills/bill";
 import { BillBadge } from "../bills/bills";
 import { two } from "../bills/invoice";
 import { dealsOf, saleLines, type Deal } from "../bills/lots";
 import { billMoney, receiptRef, type BillMoney } from "../payments/payment";
 import { useTrading } from "../store";
-import { historyOf } from "./history";
+import { cyclesOf, historyOf, type Cycle } from "./history";
 
 type Row = Deal<BillMoney>;
 const LINK = "text-primary-deep hover:underline";
@@ -38,20 +38,19 @@ export const soldTo = (nameOf: (bill: BillMoney) => string): Column<Row> => ({
 
 const VIEWS = { main: "Main Ledger", purchases: "Purchase Ledger", sales: "Sales Ledger" };
 const PAGES = { sale: "/trading/sales", purchase: "/trading/purchases" };
-/** One rate, or a word when the lines differ. */
-const rateOf = (items: Item[]) => (new Set(items.map((item) => item.rate)).size > 1 ? "Several" : rate(items[0].rate));
+const CYCLE = { "To sell": "wait", "Payment pending": "info", Complete: "ok", "No purchase": "neutral" } as const;
 const productsOf = ({ items }: BillMoney) => [...new Set(items.map(({ name }) => name))].join(", ");
 const NONE = <span className="text-ink-meta">Not chosen</span>;
 
-/** Every purchase and sale in one list, then each side with where the goods came from or went. A bill opens its full history. */
+/** Every cycle from purchase to the last payment, then each side with where the goods came from or went. A bill opens its full history. */
 export function LedgerPage({ view }: { view: string }) {
   const { bills, contacts, payments } = useTrading();
   const [open, setOpen] = useState<BillMoney | null>(null);
   const all = billMoney(bills, contacts, payments, today()).filter(({ cancelled }) => !cancelled);
   const current = view in VIEWS ? (view as keyof typeof VIEWS) : "main";
   const nameOf = ({ contactId }: BillMoney) => contacts.find(({ id }) => id === contactId)!.name;
-  const refOf = (bill: BillMoney) => <TwoLines top={<button type="button" onClick={() => setOpen(bill)} className={LINK}>{billRef(bill)}</button>} below={shortDate(bill.date)} />;
-  const amount = (label: string, of: (bill: BillMoney) => number, strong = ""): Column<BillMoney> => ({ label, cell: (row) => (of(row) ? <span className={strong}>{rupees(of(row))}</span> : "–"), value: of, compare: (a, b) => of(a) - of(b), right: true });
+  const refOf = (bill: BillMoney) => <TwoLines top={<button type="button" onClick={() => setOpen(bill)} className={LINK}>{billRef(bill)}</button>} below={[shortDate(bill.date), cycleOf(bill)].filter(Boolean).join(", ")} />;
+  const amount = (label: string, of: (cycle: Cycle) => number, strong = ""): Column<Cycle> => ({ label, cell: (row) => (of(row) ? <span className={strong}>{rupees(of(row))}</span> : "–"), value: of, compare: (a, b) => of(a) - of(b), right: true });
 
   return (
     <>
@@ -59,28 +58,28 @@ export function LedgerPage({ view }: { view: string }) {
       {current === "main" && (
         <DataTable
           key="main"
-          noun={["entry", "entries"]}
+          noun={["cycle", "cycles"]}
           icon="ledger"
-          rows={all}
+          rows={cyclesOf(all)}
           columns={[
-            { label: "Bill", cell: refOf, value: billRef, compare: (a, b) => b.date.localeCompare(a.date) || b.id - a.id },
-            { label: "Type", cell: ({ kind }) => <Badge tone={kind === "sale" ? "info" : "neutral"}>{kind === "sale" ? "Sale" : "Purchase"}</Badge>, value: ({ kind }) => (kind === "sale" ? "Sale" : "Purchase") },
-            { label: "Customer or supplier", cell: (row) => <TwoLines top={nameOf(row)} below={productsOf(row)} />, value: (row) => `${nameOf(row)}, ${productsOf(row)}`, compare: (a, b) => nameOf(a).localeCompare(nameOf(b)) },
-            { label: "Bags", cell: (row) => bagsOf(row).toLocaleString("en-IN"), value: bagsOf, right: true },
-            { label: "Rate", cell: ({ items }) => rateOf(items), value: ({ items }) => rateOf(items), right: true },
-            amount("Purchase", ({ kind, total }) => (kind === "purchase" ? total : 0)),
-            amount("Sale", ({ kind, total }) => (kind === "sale" ? total : 0)),
-            amount("Paid", ({ paid }) => paid),
-            amount("Pending", ({ pending }) => pending, "font-semibold text-wait"),
-            { label: "Status", cell: ({ state }) => <BillBadge state={state} />, value: ({ state }) => state },
+            { label: "Cycle", cell: ({ bill, purchase }) => <TwoLines top={<button type="button" onClick={() => setOpen(bill)} className={LINK}>{purchase ? cycleOf(purchase) : "No cycle"}</button>} below={shortDate(bill.date)} />, value: ({ purchase }) => (purchase ? cycleOf(purchase) : "No cycle"), compare: (a, b) => b.bill.date.localeCompare(a.bill.date) || b.id - a.id },
+            { label: "Bought from", cell: ({ bill, purchase }) => <TwoLines top={purchase ? nameOf(purchase) : NONE} below={productsOf(bill)} />, value: ({ bill, purchase }) => `${purchase ? nameOf(purchase) : "Not chosen"}, ${productsOf(bill)}` },
+            amount("Purchase", ({ purchase }) => purchase?.total ?? 0),
+            amount("To pay", ({ purchase }) => purchase?.pending ?? 0, "font-semibold text-wait"),
+            { label: "Sold to", cell: ({ sales }) => (sales.length ? <TwoLines top={listed(sales.map(nameOf))} below={sales.length > 1 ? `${sales.length} invoices` : billRef(sales[0])} /> : <span className="font-medium text-wait">Not sold yet</span>), value: ({ sales }) => (sales.length ? `${listed(sales.map(nameOf))}, ${listed(sales.map(billRef))}` : "Not sold yet") },
+            { label: "Bags sold", cell: ({ sold, bags }) => `${sold.toLocaleString("en-IN")} of ${bags.toLocaleString("en-IN")}`, value: ({ sold, bags }) => `${sold} of ${bags}`, right: true },
+            amount("Sale", ({ sale }) => sale),
+            amount("To receive", ({ receive }) => receive, "font-semibold text-wait"),
+            { label: "Profit", cell: ({ purchase, sold, profit }) => (purchase && sold ? <Profit amount={profit} /> : "–"), value: ({ purchase, sold, profit }) => (purchase && sold ? profit : ""), compare: (a, b) => a.profit - b.profit, right: true },
+            { label: "Status", cell: ({ state }) => <Badge tone={CYCLE[state]}>{state}</Badge>, value: ({ state }) => state },
           ]}
-          name={billRef}
-          emptyHint="Purchases and sales appear here."
-          search={{ hint: "Search bill, name or product", text: (row) => [billRef(row), row.number, nameOf(row), productsOf(row), row.vehicle].join(" ") }}
-          filter={{ label: "All entries", options: [["purchase", "Purchases"], ["sale", "Sales"], ["open", "Anything pending"]], match: (row, choice) => (choice === "open" ? row.pending > 0 : row.kind === choice) }}
-          date={({ date }) => date}
+          name={({ bill }) => cycleOf(bill) || billRef(bill)}
+          emptyHint="Each purchase appears here with its sales and payments."
+          search={{ hint: "Search cycle, bill, name or product", text: ({ bill, sales }) => [bill, ...sales].map((one) => [cycleOf(one), billRef(one), one.number, nameOf(one), productsOf(one), one.vehicle].join(" ")).join(" ") }}
+          filter={{ label: "All cycles", options: [...Object.keys(CYCLE).map((state): [string, string] => [state, state]), ["pay", "Supplier payment pending"], ["receive", "Customer payment pending"]], match: ({ state, purchase, receive }, choice) => (choice === "pay" ? Boolean(purchase?.pending) : choice === "receive" ? receive > 0 : state === choice) }}
+          date={({ bill }) => bill.date}
           exportName="ledger"
-          view={setOpen}
+          view={({ bill }) => setOpen(bill)}
         />
       )}
       {current === "purchases" && (
@@ -102,7 +101,7 @@ export function LedgerPage({ view }: { view: string }) {
           ]}
           name={({ id, lot, sale }) => `${billRef(lot.purchase)}, ${sale ? billRef(sale) : "not sold"}, ${id}`}
           emptyHint="Purchases appear here with who they were sold to."
-          search={{ hint: "Search supplier, customer or bill", text: ({ lot, sale }) => [billRef(lot.purchase), lot.purchase.number, nameOf(lot.purchase), lot.name, sale ? `${billRef(sale)} ${nameOf(sale)}` : "not sold yet"].join(" ") }}
+          search={{ hint: "Search supplier, customer or bill", text: ({ lot, sale }) => [billRef(lot.purchase), cycleOf(lot.purchase), lot.purchase.number, nameOf(lot.purchase), lot.name, sale ? `${billRef(sale)} ${nameOf(sale)}` : "not sold yet"].join(" ") }}
           filter={{ label: "All entries", options: [["sold", "Sold"], ["left", "Not sold yet"], ["receive", "Customer payment pending"], ["pay", "Supplier payment pending"]], match: ({ sale, lot }, choice) => (choice === "sold" ? Boolean(sale) : choice === "left" ? !sale : choice === "pay" ? lot.purchase.pending > 0 : Boolean(sale?.pending)) }}
           date={({ lot }) => lot.purchase.date}
           exportName="purchase-ledger"
@@ -127,7 +126,7 @@ export function LedgerPage({ view }: { view: string }) {
           ]}
           name={({ id, sale }) => `${billRef(sale)}, ${id}`}
           emptyHint="Sales appear here with where the bags were bought."
-          search={{ hint: "Search customer, supplier or bill", text: ({ sale, item, lot }) => [billRef(sale), nameOf(sale), item.name, lot ? `${billRef(lot.purchase)} ${nameOf(lot.purchase)}` : "not chosen"].join(" ") }}
+          search={{ hint: "Search customer, supplier or bill", text: ({ sale, item, lot }) => [billRef(sale), cycleOf(sale), nameOf(sale), item.name, lot ? `${billRef(lot.purchase)} ${nameOf(lot.purchase)}` : "not chosen"].join(" ") }}
           filter={{ label: "All entries", options: [["receive", "Customer payment pending"], ["pay", "Supplier payment pending"], ["unlinked", "Purchase not chosen"]], match: ({ sale, lot }, choice) => (choice === "receive" ? sale.pending > 0 : choice === "unlinked" ? !lot : Boolean(lot?.purchase.pending)) }}
           date={({ sale }) => sale.date}
           exportName="sales-ledger"
@@ -177,7 +176,7 @@ function History({ bill, all, onClose }: { bill: BillMoney; all: BillMoney[]; on
         ["To receive from customer", rupees(bill.pending)],
       ];
   return (
-    <Dialog title={`${bought ? "Purchase" : "Sale"} history, ${billRef(bill)}`} size="wide" onClose={onClose}>
+    <Dialog title={bought ? `Cycle ${cycleOf(bill)}, ${billRef(bill)}` : `Sale history, ${billRef(bill)}${cycleOf(bill) && `, cycle ${cycleOf(bill)}`}`} size="wide" onClose={onClose}>
       {() => (
         <div className="overflow-y-auto">
           <div className="border-b border-line px-5 py-5 sm:px-6"><Facts className="grid-cols-2 sm:grid-cols-4" facts={[...facts, ["Profit", sold.length ? <Profit key="profit" amount={profit} /> : ""]]} /></div>

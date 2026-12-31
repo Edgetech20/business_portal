@@ -1,7 +1,7 @@
 import { ending } from "../../transport/bookings/booking.ts";
 import { code, text, type Errors } from "../../transport/contact.ts";
 import type { Kind, Lists } from "../lists.ts";
-import { readRupees } from "../contacts/contact.ts";
+import { readRupees, readTradeContact } from "../contacts/contact.ts";
 import { lotsOf, soldFrom } from "./lots.ts";
 
 /** A product as it was when billed, so a later change to the product leaves old bills alone. */
@@ -29,6 +29,9 @@ export type Bill = {
 
 export const MAX_ITEMS = 10;
 export const billRef = ({ kind, id, number }: Pick<Bill, "kind" | "id" | "number">) => (kind === "sale" ? number : `PB-${id}`);
+
+/** Shared by a purchase and every sale made from it, as in CY-12. A sale from several purchases is in each of their cycles, and one with no purchase chosen is in none. */
+export const cycleOf = ({ kind, id, items }: Pick<Bill, "kind" | "id" | "items">) => [...new Set(kind === "purchase" ? [id] : items.flatMap(({ purchaseId }) => purchaseId ?? []))].map((one) => `CY-${one}`).join(", ");
 
 /** "26-27" for a date in the year that starts in April 2026. */
 export function yearOf(date: string) {
@@ -66,11 +69,13 @@ export const bagsOf = ({ items }: Pick<Bill, "items">) => items.reduce((sum, { b
 export const metricTons = (bags: number) => bags / 20;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-/** `current` is the bill being edited. */
+/** `current` is the bill being edited. A sale with a name and no contactId is to someone new: `customer` is to be saved first, and the bill given their id. */
 export function readBill(form: Record<string, string>, kind: Kind, { contacts, products, bills, business }: Lists, now: string, current?: Bill) {
   const errors: Errors = {};
   const who = kind === "sale" ? "customer" : "supplier";
-  const contact = contacts.find(({ id, kind: side }) => id === Number(form.contactId) && side === who);
+  const fresh = kind === "sale" && !form.contactId && form.name?.trim() ? readTradeContact({ ...form, kind: "customer" }, contacts) : undefined;
+  const contact = fresh ? { ...fresh.contact, id: 0 } : contacts.find(({ id, kind: side }) => id === Number(form.contactId) && side === who);
+  Object.assign(errors, fresh?.errors);
   if (!contact) errors.contactId = `Choose the ${who}.`;
 
   const bill = {
@@ -146,7 +151,7 @@ export function readBill(form: Record<string, string>, kind: Kind, { contacts, p
     const at = bill.items.findIndex((item) => item.productId === productId);
     if (kept < taken) errors[at < 0 ? "productId" : `bags${ending(at)}`] ??= `${taken} bags of ${sold.find(({ item }) => item.productId === productId)!.item.name} from this purchase are already sold.`;
   }
-  return { bill, errors };
+  return { bill, errors, customer: fresh?.contact };
 }
 
 const ONES = "Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen".split(" ");

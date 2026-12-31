@@ -22,11 +22,11 @@ import { PaymentForm, ReverseButton } from "../payments/payment-form";
 import { useTrading } from "../store";
 import { billMessage } from "../whatsapp/messages";
 import { NotifyButton } from "../whatsapp/notify";
-import { bagsOf, billRef, metricTons, totals, type Item } from "./bill";
+import { bagsOf, billRef, cycleOf, metricTons, totals, type Bill, type Item } from "./bill";
 import { BillForm } from "./bill-form";
 import { BAGS, PROFIT, RECEIVED, SOLD_AT, soldTo } from "../ledger/ledger-page";
 import { Invoice, summaryOf, two } from "./invoice";
-import { dealsOf, type Deal } from "./lots";
+import { dealsOf, lotsOf, type Deal } from "./lots";
 
 const STATES: Record<State, "ok" | "info" | "wait" | "danger" | "neutral"> = { Paid: "ok", "Part paid": "info", Pending: "wait", Overdue: "danger", Cancelled: "neutral" };
 export const BillBadge = ({ state }: { state: State }) => <Badge tone={STATES[state]}>{state}</Badge>;
@@ -58,10 +58,13 @@ function CancelBill({ bill, onDone, onClose }: { bill: BillMoney; onDone: (messa
 export function BillList({ kind }: { kind: Kind }) {
   const { bills, contacts, payments } = useTrading();
   const [open, setOpen] = useState<"add" | BillMoney | null>(null);
+  const [selling, setSelling] = useState<BillMoney | null>(null);
   const [added, setAdded] = useState<number>();
   const [toast, notify] = useToast();
   const words = WORDS[kind];
   const contactOf = ({ contactId }: BillMoney) => contacts.find(({ id }) => id === contactId)!;
+  /** Bags of a purchase not sold yet. */
+  const left = (row: BillMoney) => (row.kind === "purchase" && !row.cancelled ? lotsOf<Bill>(row, bills).reduce((sum, lot) => sum + lot.left, 0) : 0);
   const goods = ({ items }: BillMoney) => items.map(({ bags, name }) => `${bags} ${name}`).join(", ");
   const amount = (label: string, key: "total" | "paid" | "pending"): Column<BillMoney> => ({ label, cell: (row) => <span className={key === "pending" && row.pending ? "font-semibold text-wait" : ""}>{rupees(row[key])}</span>, value: (row) => row[key], compare: (a, b) => a[key] - b[key], right: true });
 
@@ -73,6 +76,7 @@ export function BillList({ kind }: { kind: Kind }) {
         rows={billMoney(bills, contacts, payments, today()).filter((bill) => bill.kind === kind)}
         columns={[
           { label: kind === "sale" ? "Invoice" : "Purchase", cell: (row) => <TwoLines top={<Link href={`${words.href}/${row.id}`} className="text-primary-deep hover:underline">{billRef(row)}</Link>} below={shortDate(row.date)} />, value: billRef, compare: (a, b) => b.date.localeCompare(a.date) || b.id - a.id },
+          { label: "Cycle", cell: (row) => (kind === "sale" || row.cancelled ? cycleOf(row) || "–" : <TwoLines top={cycleOf(row)} below={left(row) ? `${left(row).toLocaleString("en-IN")} bags to sell` : "All sold"} />), value: cycleOf },
           { label: words.who, cell: (row) => <TwoLines top={contactOf(row).name} below={kind === "sale" ? contactOf(row).type : row.number ? `Bill ${row.number}` : contactOf(row).city} />, value: (row) => contactOf(row).name, compare: (a, b) => contactOf(a).name.localeCompare(contactOf(b).name) },
           { label: "Bags", cell: (row) => <span title={goods(row)}>{bagsOf(row)}</span>, value: bagsOf, compare: (a, b) => bagsOf(a) - bagsOf(b), right: true },
           { label: "GST", cell: ({ gst }) => (gst ? "Yes" : "No"), value: ({ gst }) => (gst ? "Yes" : "No") },
@@ -83,7 +87,7 @@ export function BillList({ kind }: { kind: Kind }) {
         ]}
         name={billRef}
         emptyHint={kind === "sale" ? "Add the first invoice to a customer." : "Add the first bill from a supplier."}
-        search={{ hint: `Search bill, ${words.who.toLowerCase()} or product`, text: (row) => [billRef(row), row.number, contactOf(row).name, contactOf(row).phone, row.vehicle, goods(row)].join(" ") }}
+        search={{ hint: `Search bill, ${words.who.toLowerCase()} or product`, text: (row) => [billRef(row), cycleOf(row), row.number, contactOf(row).name, contactOf(row).phone, row.vehicle, goods(row)].join(" ") }}
         filter={{
           label: `All ${words.noun[1]}`,
           options: [["open", "Anything pending"], ...Object.keys(STATES).map((state): [string, string] => [state, state]), ["gst", "With GST"], ["plain", "Without GST"], ...(kind === "sale" ? [["unlinked", "Purchase not chosen"] as [string, string]] : []), ...(kind === "sale" ? CUSTOMER_TYPES.map((type): [string, string] => [type, type]) : [])],
@@ -95,9 +99,10 @@ export function BillList({ kind }: { kind: Kind }) {
         onAdd={() => setOpen("add")}
         addLabel={`New ${kind}`}
         view={words.href}
-        action={(row) => !row.cancelled && <button type="button" onClick={() => setOpen(row)} aria-label={`Cancel ${billRef(row)}`} title={`Cancel ${kind}`} className="inline-flex size-9 items-center justify-center rounded-control text-ink-meta transition-colors hover:bg-danger-soft hover:text-danger"><Icon name="cancel" className="size-4" /></button>}
+        action={(row) => !row.cancelled && <>{left(row) > 0 && <button type="button" onClick={() => setSelling(row)} aria-label={`Sell ${billRef(row)}`} title="Sell" className="inline-flex size-9 items-center justify-center rounded-control text-ink-meta transition-colors hover:bg-band-blue hover:text-primary-deep"><Icon name="invoice" className="size-4" /></button>}<button type="button" onClick={() => setOpen(row)} aria-label={`Cancel ${billRef(row)}`} title={`Cancel ${kind}`} className="inline-flex size-9 items-center justify-center rounded-control text-ink-meta transition-colors hover:bg-danger-soft hover:text-danger"><Icon name="cancel" className="size-4" /></button></>}
       />
       {open === "add" && <BillForm kind={kind} onSaved={(message, id) => { setAdded(id); notify(message); }} onClose={() => setOpen(null)} />}
+      {selling && <BillForm kind="sale" from={selling} onSaved={notify} onClose={() => setSelling(null)} />}
       {open && open !== "add" && <CancelBill bill={open} onDone={notify} onClose={() => setOpen(null)} />}
       {toast}
     </>
@@ -110,7 +115,7 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - D
 export function BillPage({ kind, id }: { kind: Kind; id: number }) {
   const lists = useTrading();
   const { bills, contacts, payments, business } = lists;
-  const [open, setOpen] = useState<"edit" | "cancel" | "pay" | "history" | null>(null);
+  const [open, setOpen] = useState<"edit" | "cancel" | "pay" | "history" | "sell" | null>(null);
   const [toast, notify] = useToast();
   const words = WORDS[kind];
   const bill = billMoney(bills, contacts, payments, today()).find((one) => one.id === id && one.kind === kind);
@@ -143,7 +148,7 @@ export function BillPage({ kind, id }: { kind: Kind; id: number }) {
             <span className="flex size-11 shrink-0 items-center justify-center rounded-media bg-band-blue text-primary"><Icon name={words.icon} className="size-5" /></span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5"><h2 className="text-section">{billRef(bill)}</h2><BillBadge state={bill.state} /></div>
-              <p className="text-cell text-ink-meta">{kind === "purchase" ? "Purchase bill" : bill.gst ? "Tax invoice" : "Invoice without GST"}, {shortDate(bill.date)}</p>
+              <p className="text-cell text-ink-meta">{kind === "purchase" ? "Purchase bill" : bill.gst ? "Tax invoice" : "Invoice without GST"}, {shortDate(bill.date)}{cycleOf(bill) && `, cycle ${cycleOf(bill)}`}</p>
             </div>
             <div className="ml-auto flex flex-wrap gap-2.5">
               {!bill.cancelled && <button type="button" onClick={() => setOpen("cancel")} className={`${secondaryClass} text-danger!`}><Icon name="cancel" className="size-4" />Cancel {kind}</button>}
@@ -214,6 +219,8 @@ export function BillPage({ kind, id }: { kind: Kind; id: number }) {
                 columns={[soldTo(nameOf), ...(new Set(bill.items.map(({ productId }) => productId)).size > 1 ? [{ label: "Product", cell: ({ lot }: Deal) => lot.name, value: ({ lot }: Deal) => lot.name }] : []), BAGS, SOLD_AT, PROFIT, RECEIVED]}
                 name={({ id: row }) => String(row)}
                 emptyHint=""
+                onAdd={sold < bags ? () => setOpen("sell") : undefined}
+                addLabel="Sell"
               />
             )}
             {kind === "sale" && deals.length > 0 && (
@@ -260,6 +267,7 @@ export function BillPage({ kind, id }: { kind: Kind; id: number }) {
       </div>
       <div className="hidden print:block"><Invoice bill={bill} contact={contact} business={business} money={bill} /></div>
       {open === "edit" && <BillForm kind={kind} bill={bill} onSaved={notify} onClose={close} />}
+      {open === "sell" && <BillForm kind="sale" from={bill} onSaved={notify} onClose={close} />}
       {open === "cancel" && <CancelBill bill={bill} onDone={notify} onClose={close} />}
       {open === "history" && (
         <Dialog title={`Payment history, ${billRef(bill)}`} size="wide" onClose={close}>

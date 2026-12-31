@@ -287,6 +287,15 @@ test("cement is bought and sold on credit, numbered, paid, cancelled and kept", 
   assert.equal((await read()).bills.find(({ id }) => id === second.id)!.items[0].purchaseId, purchase.id);
   assert.deepEqual([(await send("POST", `${T}/sales`, { ...from, bags: "1" })).bad, (await send("PUT", `${T}/bills/${purchase.id}`, { ...bought, bags: "9" })).bad], [["bags"], ["bags"]]);
   assert.equal((await send("POST", `${T}/bills/${purchase.id}/cancel`)).status, 409);
+  // Someone new is saved with the sale, or not at all
+  const walkIn = { ...sale, contactId: "", name: "New Stores", type: "Retailer", phone: "9876543211", city: "Katwa", paid: "100", mode: "Cash" };
+  const named = async () => (await read()).contacts.filter(({ name }) => name === "New Stores");
+  assert.deepEqual([(await send("POST", `${T}/sales`, { ...walkIn, bags: "" })).bad, await named()], [["bags"], []]);
+  const sold = await send("POST", `${T}/sales`, walkIn);
+  const { bills: after, payments: money } = await read();
+  const [added] = await named();
+  assert.deepEqual([after.find(({ id }) => id === sold.id)!.contactId, money.at(-1)!.contactId], [added.id, added.id]);
+  assert.deepEqual((await send("POST", `${T}/sales`, walkIn)).bad, ["name"]);
   assert.deepEqual([(await send("DELETE", `${T}/contacts/${supplier.id}`)).status, (await send("DELETE", `${T}/products/${product.id}`)).status, (await send("DELETE", `${T}/bills/${taxed.id}`)).status], [409, 409, 404]);
 
   assert.deepEqual([(await read()).business.gstOn, (await read()).business.showGstin], [true, false]);

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dealsOf, saleLines } from "./bills/lots.ts";
-import { historyOf } from "./ledger/history.ts";
-import { inWords, readBill, seriesOf, totals, type Bill } from "./bills/bill.ts";
+import { cyclesOf, historyOf } from "./ledger/history.ts";
+import { cycleOf, inWords, readBill, seriesOf, totals, type Bill } from "./bills/bill.ts";
 import type { Lists, TradeContact } from "./lists.ts";
 import { billMoney, paymentsOn, settle, statement } from "./payments/payment.ts";
 import { report } from "./reports/report.ts";
@@ -112,6 +112,11 @@ test("bags on a sale come from a purchase that still has them, and show both pri
   assert.deepEqual([bad({ bags: "71" }), bad({ bags: "100" }, bills[1]), bad({ bags: "40", productId2: "1", bags2: "31", rate2: "350", purchaseId2: "1" })], [["bags"], [], ["bags2"]]);
   assert.deepEqual([bad({ productId: "2" }), bad({ purchaseId: "4" }), bad({ date: "2026-12-04" })], [["purchaseId"], ["purchaseId"], ["purchaseId"]]);
 
+  assert.deepEqual([bills[0], bills[1], bills[3]].map(cycleOf), ["CY-1", "CY-1", ""]);
+  const fresh = { contactId: "", name: "New Stores", type: "Retailer", phone: "9876543210", city: "Burdwan" };
+  assert.deepEqual([sell(fresh).errors, sell(fresh).customer?.name, sell({}).customer], [{}, "New Stores", undefined]);
+  assert.deepEqual([bad({ ...fresh, name: " " }), bad({ ...fresh, name: "c1" }), bad({ ...fresh, phone: "", city: "" })], [["contactId"], ["name"], ["phone", "city"]]);
+
   const change = (more: object) => Object.keys(readBill({ contactId: "2", date: "2026-12-05", productId: "1", bags: "30", rate: "300", ...more }, "purchase", lists, "2026-12-26", bought).errors);
   assert.deepEqual([change({}), change({ bags: "29" }), change({ productId: "2" }), change({ date: "2026-12-11" })], [[], ["bags"], ["productId"], ["date"]]);
 });
@@ -127,5 +132,10 @@ test("the history of a bill has both sides, with every payment", () => {
   assert.deepEqual(steps(0), [["Bought", 1, 30000, 30000], ["Paid", 1, 5000, 25000], ["Sold", 2, 14100, 14100], ["Sold", 3, 6800, 6800], ["Received", 2, 14100, 0], ["Received", 3, 800, 6000]]);
   assert.deepEqual(steps(2), [["Bought", 1, 30000, 30000], ["Paid", 1, 5000, 25000], ["Sold", 3, 6800, 6800], ["Received", 3, 800, 6000]]);
   assert.equal(historyOf(bills[2], lists)[0].goods, "20 bags PPC at ₹300.00, from a bill of 100 bags");
+  // 10 of the 40 bags on sale 2 have no purchase, so its ₹14,100 is shared between two rows
+  const cycles = (paid: typeof lists.payments, of = bills) => cyclesOf(billMoney(of, lists.contacts, paid, "2026-12-26")).map(({ id, sales, sold, sale, receive, profit, state }) => [id, sales.length, sold, sale, receive, profit, state]);
+  assert.deepEqual(cycles(lists.payments), [[2, 1, 10, 3600, 0, 0, "No purchase"], [1, 2, 50, 17300, 6000, 2300, "To sell"]]);
+  const whole = [bills[0], bill(4, 1, "2026-12-12", 0, { items: [{ ...item(100, 350), purchaseId: 1 }] })];
+  assert.deepEqual([cycles([pay(1, 2, 30000)], whole)[0].at(-1), cycles([pay(1, 2, 30000), pay(2, 1, 35000)], whole)[0].at(-1)], ["Payment pending", "Complete"]);
   assert.deepEqual(saleLines(bills).map(({ sale, lot, profit }) => [sale.id, lot?.purchase.id, profit]), [[3, 1, 800], [2, 1, 1500], [2, undefined, 0]]);
 });

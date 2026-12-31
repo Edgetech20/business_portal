@@ -33,12 +33,3 @@ export function pageNumbers(current: number, pages: number) {
   const near = Array.from({ length: pages }, (_, i) => i + 1).filter((page) => page === 1 || page === pages || Math.abs(page - current) <= 1);
   return near.flatMap((page, i) => (i && page - near[i - 1] === 2 ? [page - 1, page] : i && page - near[i - 1] > 2 ? [0, page] : [page]));
 }
-
-/** CSV text for Excel. Text that Excel would run as a formula is given a leading quote mark. */
-export function toCsv(rows: (string | number)[][]) {
-  const cell = (value: string | number) => {
-    const text = typeof value === "string" && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
-    return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-  };
-  return rows.map((row) => row.map(cell).join(",")).join("\r\n");
-}

@@ -8,7 +8,8 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { LoadFailed, Loading } from "@/components/ui/load-state";
 import { RailButton } from "@/components/ui/rail-button";
 import { useRecords } from "@/lib/records";
-import { findRows, NO_FILTER, pageNumbers, toCsv } from "@/lib/rows";
+import { ExportButton } from "@/components/ui/export-button";
+import { findRows, NO_FILTER, pageNumbers } from "@/lib/rows";
 import { today } from "../transport/ledger/ledger";
 import { KINDS, MAX_LOGS, type Kind, type Log, type Logs } from "./log";
 
@@ -65,13 +66,7 @@ export function LogsPage({ view: start }: { view: string }) {
     setChosen(id);
     if (!matchMedia("(width >= 64rem)").matches) setPopup(true);
   }
-  function save() {
-    const csv = toCsv([["Time", "User", "Network address", "Type", "Area", "What happened", "Record", "Details"], ...found.map((log) => [full(log.at), whoOf(log), log.address, KINDS[log.kind], log.area, log.title, log.record, log.details.map(([label, was, is]) => (log.kind === "change" ? `${label}: ${was || "–"} → ${is || "–"}` : `${label}: ${is}`)).join("; ")])]);
-    // The mark at the start tells Excel the file is UTF-8
-    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv" }));
-    Object.assign(document.createElement("a"), { href: url, download: `system-logs-${from}-to-${to}.csv` }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  const cells = () => [["Time", "User", "Network address", "Type", "Area", "What happened", "Record", "Details"], ...found.map((log) => [full(log.at), whoOf(log), log.address, KINDS[log.kind], log.area, log.title, log.record, log.details.map(([label, was, is]) => (log.kind === "change" ? `${label}: ${was || "–"} → ${is || "–"}` : `${label}: ${is}`)).join("; ")])];
 
   return (
     <main className="mt-1.5 flex min-h-0 flex-1 flex-col border-t border-line bg-canvas">
@@ -85,7 +80,7 @@ export function LogsPage({ view: start }: { view: string }) {
           to
           <input type="date" value={to} min={from} max={today()} onChange={({ target }) => target.value && narrow(() => setDays({ from, to: target.value }))} aria-label="To date" className={`${control} w-36 max-sm:flex-1`} />
         </div>
-        <button type="button" disabled={!found.length} onClick={save} className={`${secondaryClass} disabled:opacity-45 max-sm:w-full`}><Icon name="download" className="size-4" />Export</button>
+        <ExportButton name={`system-logs-${from}-to-${to}`} title="System logs" rows={cells} disabled={!found.length} className="max-sm:w-full" />
       </div>
       {failed && <div className="p-4 pb-0"><LoadFailed stale={Boolean(records)} onRetry={load} /></div>}
       {!records ? !failed && <div className="p-4 lg:p-7.5"><Loading /></div> : (

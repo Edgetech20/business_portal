@@ -19,7 +19,7 @@ function readActive({ body: { ids, active } }: Call) {
 }
 
 async function addBill({ form, db, lists }: Call, kind: Kind): Promise<Reply> {
-  const { bill, errors } = readBill(form, kind, lists, today());
+  const { bill, errors, customer } = readBill(form, kind, lists, today());
   // Money paid on the spot is saved with the bill
   const paid = form.paid?.trim() ? readTradePayment({ date: bill.date, amount: form.paid, mode: form.mode, reference: form.reference }, today()) : undefined;
   if (paid?.errors.amount) errors.paid = paid.errors.amount;
@@ -28,6 +28,7 @@ async function addBill({ form, db, lists }: Call, kind: Kind): Promise<Reply> {
   if (hasErrors(errors)) return { errors };
 
   const { items, ...details } = bill;
+  if (customer) details.contactId = (await db.tradeContact.create({ data: customer, select })).id;
   const series = kind === "sale" ? seriesOf(bill.gst, bill.date) : null;
   // Changes run one at a time, so two bills cannot take the same number
   const serial = series ? ((await db.tradeBill.aggregate({ where: { series }, _max: { serial: true } }))._max.serial ?? 0) + 1 : null;
@@ -35,7 +36,7 @@ async function addBill({ form, db, lists }: Call, kind: Kind): Promise<Reply> {
     data: { ...details, date: toDate(bill.date), due: bill.due ? toDate(bill.due) : null, ...(series && serial && { series, serial, number: numberOf(series, serial) }), items: { create: items.map((item, i) => ({ ...item, place: i + 1 })) } },
     select,
   });
-  if (paid) await db.tradePayment.create({ data: { ...paid.payment, date: toDate(paid.payment.date), contactId: bill.contactId } });
+  if (paid) await db.tradePayment.create({ data: { ...paid.payment, date: toDate(paid.payment.date), contactId: details.contactId } });
   return saved;
 }
 
@@ -93,8 +94,9 @@ export const trading: Routes<Lists> = {
   "PUT /bills/:id": async ({ ids: [id], form, db, lists }) => {
     const current = find(lists.bills, id);
     if (current.cancelled) throw new Refused(409, `${billRef(current)} is cancelled, so it cannot be changed.`);
-    const { bill: { items, ...details }, errors } = readBill(form, current.kind, lists, today(), current);
+    const { bill: { items, ...details }, errors, customer } = readBill(form, current.kind, lists, today(), current);
     if (hasErrors(errors)) return { errors };
+    if (customer) details.contactId = (await db.tradeContact.create({ data: customer, select })).id;
     await db.tradeBillItem.deleteMany({ where: { billId: id } });
     return db.tradeBill.update({ where: { id }, data: { ...details, date: toDate(details.date), due: details.due ? toDate(details.due) : null, items: { create: items.map((item, i) => ({ ...item, place: i + 1 })) } }, select });
   },

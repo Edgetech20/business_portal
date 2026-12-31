@@ -89,7 +89,7 @@ export function FormDialog({ title, submitLabel, savingLabel = "Saving", onSubmi
       {(close) => (
         <form onSubmit={(event) => submit(event, close)} noValidate autoComplete="off" className="flex min-h-0 flex-1 flex-col">
           {aside ? (
-            <div className="min-h-0 flex-1 overflow-y-auto bg-chrome lg:grid lg:grid-cols-2 lg:overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-y-auto bg-chrome lg:grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
               <div className="sticky top-0 z-10 h-60 border-line max-lg:border-b lg:static lg:order-last lg:h-auto lg:border-l">{aside}</div>
               <div className="space-y-4 p-4 sm:p-5 lg:overflow-y-auto">{fields}</div>
             </div>

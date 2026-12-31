@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
-import { findRows, NO_FILTER, pageNumbers, toCsv, type Filter } from "@/lib/rows";
+import { findRows, NO_FILTER, pageNumbers, type Filter } from "@/lib/rows";
 import { Button, secondaryClass } from "./button";
+import { ExportButton } from "./export-button";
 import { Icon, type IconName } from "./icon";
 
 const SIZES = [10, 25, 50, 100];
@@ -111,13 +112,11 @@ export function DataTable<Row extends { id: number }>(props: Props<Row>) {
     setSelected([]);
   }
 
-  function exportRows(list: Row[]) {
-    const csv = toCsv([visible.map(({ label }) => label), ...list.map((row) => visible.map(({ value }) => value(row)))]);
-    // The mark at the start tells Excel the file is UTF-8
-    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv" }));
-    Object.assign(document.createElement("a"), { href: url, download: `${exportName}.csv` }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  /** What an Export button needs to save these rows. */
+  const saving = (list: Row[]) => {
+    const words = title ?? (exportName ?? many).replaceAll("-", " ");
+    return { name: exportName ?? many, title: words[0].toUpperCase() + words.slice(1), rows: () => [visible.map(({ label }) => label), ...list.map((row) => visible.map(({ value }) => value(row)))] };
+  };
 
   const toolbar = title || search || choices || date || exportName || onAdd;
   return (
@@ -158,7 +157,7 @@ export function DataTable<Row extends { id: number }>(props: Props<Row>) {
                     </label>
                   ))}
                 </div>
-                <button type="button" disabled={!found.length} onClick={() => exportRows(found)} className={`${secondaryClass} disabled:opacity-45`}><Icon name="download" className="size-4" />Export</button>
+                <ExportButton {...saving(found)} disabled={!found.length} />
               </>
             )}
             {onAdd && <Button onClick={onAdd}><Icon name="plus" className="size-4" />{addLabel ?? `Add ${one}`}</Button>}
@@ -182,7 +181,7 @@ export function DataTable<Row extends { id: number }>(props: Props<Row>) {
               {label}
             </button>
           ))}
-          <button type="button" onClick={() => exportRows(picked)} className={secondaryClass}>Export selected</button>
+          <ExportButton {...saving(picked)} label="Export selected" />
           <button type="button" onClick={() => setSelected([])} className="h-9.5 rounded-control px-3 font-medium text-ink-list hover:bg-canvas">Clear</button>
         </div>
       )}

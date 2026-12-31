@@ -435,3 +435,44 @@ html:has(.site-preview) { scrollbar-width: none; }
   100% { offset-distance: 100%; opacity: 0; }
 }
 @keyframes rise-in { from { opacity: 0; transform: translateY(16px); } }
+
+/* A list saved as PDF: only the sheet is printed. It is added by the Export button and removed afterwards */
+.print-sheet {
+  display: none;
+}
+@media print {
+  body:has(> .print-sheet) > :not(.print-sheet) {
+    display: none !important;
+  }
+  .print-sheet {
+    display: block;
+    color: #000;
+    font-size: 8.5pt;
+  }
+  .print-sheet h1 {
+    font-size: 14pt;
+    font-weight: 650;
+  }
+  .print-sheet p {
+    margin-bottom: 4mm;
+  }
+  .print-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .print-sheet tr {
+    break-inside: avoid;
+  }
+  .print-sheet :is(th, td) {
+    padding: 1.2mm 1.6mm;
+    border: 0.2mm solid #999;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  .print-sheet .number {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
