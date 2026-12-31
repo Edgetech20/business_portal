@@ -4,7 +4,7 @@ import { billRef, totalOf, type Bill } from "../bills/bill.ts";
 import { readRupees } from "../contacts/contact.ts";
 import type { TradeContact } from "../lists.ts";
 
-/** Money from a customer or to a supplier, as one sum. A wrong entry is reversed by an equal negative one, never removed. */
+/** Money from a customer or to a supplier, as one sum. A wrong entry is reversed by an equal negative one, or deleted. */
 export type Payment = { id: number; date: string; contactId: number; amount: number; mode: string; reference: string; /** The entry this one cancels. */ reverses?: number };
 export const receiptRef = (id: number) => `TP-${String(id).padStart(4, "0")}`;
 const sum = <Row>(rows: Row[], amount: (row: Row) => number) => rows.reduce((total, row) => total + amount(row), 0);

@@ -64,18 +64,35 @@ export function PaymentName({ payment }: { payment: Payment }) {
   );
 }
 
-/** Row button that cancels a payment entered by mistake. Nothing is shown when it cannot be reversed. */
-export function ReverseButton({ payment, onSaved }: { payment: Payment; onSaved: (message: string, id: number) => void }) {
+const ROW_BUTTON = "inline-flex size-9 items-center justify-center rounded-control text-ink-meta transition-colors hover:bg-danger-soft hover:text-danger";
+/** Row buttons for a payment entered by mistake: Reverse, while it can be, and Delete. `onSaved` gets no id after a delete. */
+export function PaymentButtons({ payment, onSaved }: { payment: Payment; onSaved: (message: string, id: number) => void }) {
   const { payments, send } = useTrading();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"reverse" | "delete" | null>(null);
   const ref = receiptRef(payment.id);
-  if (!canReverse(payment, payments)) return null;
+  const reversal = payments.find(({ reverses }) => reverses === payment.id);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={`Reverse ${ref}`} title="Reverse" className="inline-flex size-9 items-center justify-center rounded-control text-ink-meta transition-colors hover:bg-danger-soft hover:text-danger">
-        <Icon name="undo" className="size-4" />
-      </button>
-      {open && (
+      {canReverse(payment, payments) && <button type="button" onClick={() => setOpen("reverse")} aria-label={`Reverse ${ref}`} title="Reverse" className={ROW_BUTTON}><Icon name="undo" className="size-4" /></button>}
+      <button type="button" onClick={() => setOpen("delete")} aria-label={`Delete ${ref}`} title="Delete" className={ROW_BUTTON}><Icon name="delete" className="size-4" /></button>
+      {open === "delete" && (
+        <div className="text-left whitespace-normal">
+          <ConfirmDialog
+            title="Delete this payment?"
+            message={`${ref} of ${rupees(payment.amount)} ${reversal ? `and its reversal ${receiptRef(reversal.id)} ` : ""}will be removed for good. ${payment.reverses ? `${receiptRef(payment.reverses)} will count again` : "The balance and bills change as if it was never entered"}. This cannot be undone.`}
+            confirm={{
+              label: "Delete payment",
+              danger: true,
+              run: async () => {
+                await send("DELETE", `/payments/${payment.id}`);
+                onSaved(`${ref} deleted`, 0);
+              },
+            }}
+            onClose={() => setOpen(null)}
+          />
+        </div>
+      )}
+      {open === "reverse" && (
         <div className="text-left whitespace-normal">
           <ConfirmDialog
             title="Reverse this payment?"
@@ -88,7 +105,7 @@ export function ReverseButton({ payment, onSaved }: { payment: Payment; onSaved:
                 onSaved(`${ref} reversed`, id);
               },
             }}
-            onClose={() => setOpen(false)}
+            onClose={() => setOpen(null)}
           />
         </div>
       )}

@@ -22,7 +22,7 @@ export type Bill = {
   /** Freight and loading charged on the bill, before GST. Whole rupees. */
   freight: number;
   note: string;
-  /** A wrong bill is cancelled, never removed, so no number goes missing. */
+  /** Kept with its number, but out of every balance. A bill can also be deleted, which leaves nothing. */
   cancelled: boolean;
   items: Item[];
 };
@@ -32,6 +32,12 @@ export const billRef = ({ kind, id, number }: Pick<Bill, "kind" | "id" | "number
 
 /** Shared by a purchase and every sale made from it, as in CY-12. A sale from several purchases is in each of their cycles, and one with no purchase chosen is in none. */
 export const cycleOf = ({ kind, id, items }: Pick<Bill, "kind" | "id" | "items">) => [...new Set(kind === "purchase" ? [id] : items.flatMap(({ purchaseId }) => purchaseId ?? []))].map((one) => `CY-${one}`).join(", ");
+
+/** Why a bill cannot be cancelled or deleted, or nothing if it can. */
+export function whyKeepBill(bill: Bill, bills: Bill[]) {
+  const sales = bill.kind === "purchase" ? [...new Set(soldFrom(bill.id, bills).map(({ sale }) => billRef(sale)))] : [];
+  return sales.length ? `Bags from ${billRef(bill)} are sold in ${sales.slice(0, 3).join(", ")}${sales.length > 3 ? ` and ${sales.length - 3} more` : ""}. Change, cancel or delete those sales first.` : "";
+}
 
 /** "26-27" for a date in the year that starts in April 2026. */
 export function yearOf(date: string) {

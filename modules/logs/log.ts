@@ -32,8 +32,8 @@ export const TITLES: Record<string, Record<string, string>> = {
   trading: {
     "POST /contacts": "Customer or supplier added", "PUT /contacts/:id": "Customer or supplier changed", "PUT /contacts/active": "Customer or supplier status changed", "DELETE /contacts/:id": "Customer or supplier deleted",
     "POST /products": "Product added", "PUT /products/:id": "Product changed", "PUT /products/active": "Product status changed", "DELETE /products/:id": "Product deleted",
-    "POST /sales": "Sale added", "POST /purchases": "Purchase added", "PUT /bills/:id": "Bill changed", "POST /bills/:id/cancel": "Bill cancelled",
-    "POST /payments": "Payment recorded", "POST /payments/:id/reverse": "Payment reversed", "PUT /business": "Settings changed",
+    "POST /sales": "Sale added", "POST /purchases": "Purchase added", "PUT /bills/:id": "Bill changed", "POST /bills/:id/cancel": "Bill cancelled", "DELETE /bills/:id": "Bill deleted",
+    "POST /payments": "Payment recorded", "POST /payments/:id/reverse": "Payment reversed", "DELETE /payments/:id": "Payment deleted", "PUT /business": "Settings changed",
     "POST /templates": "WhatsApp message added", "PUT /templates/:id": "WhatsApp message changed", "PUT /templates/active": "WhatsApp message turned on or off", "DELETE /templates/:id": "WhatsApp message deleted",
     "POST /messages": "WhatsApp message written", "POST /messages/:id/retry": "WhatsApp message to send again",
   },

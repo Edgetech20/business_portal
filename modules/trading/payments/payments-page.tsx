@@ -11,11 +11,11 @@ import { useTrading } from "../store";
 import { paymentMessage } from "../whatsapp/messages";
 import { NotifyButton } from "../whatsapp/notify";
 import { canReverse, receiptRef, type Payment } from "./payment";
-import { PaymentForm, PaymentName, ReverseButton } from "./payment-form";
+import { PaymentButtons, PaymentForm, PaymentName } from "./payment-form";
 
 const paidBy = ({ reverses, mode }: Payment) => (reverses ? `Cancels ${receiptRef(reverses)}` : mode);
 
-/** Money received from customers and paid to suppliers. A wrong one is reversed, never edited or deleted. */
+/** Money received from customers and paid to suppliers. A wrong one is reversed or deleted, never edited. */
 export function PaymentsPage() {
   const lists = useTrading();
   const { contacts, payments } = lists;
@@ -26,7 +26,7 @@ export function PaymentsPage() {
   const typeOf = (row: Payment) => (row.reverses ? "Reversal" : whoIs(row).kind === "customer" ? "Received" : "Paid");
   const badge = (row: Payment) => <Badge tone={row.reverses ? "neutral" : whoIs(row).kind === "customer" ? "ok" : "info"}>{typeOf(row)}</Badge>;
   const saved = (message: string, id: number) => {
-    setAdded(id);
+    if (id) setAdded(id);
     notify(message);
   };
 
@@ -57,7 +57,7 @@ export function PaymentsPage() {
         action={(row) => (
           <>
             {canReverse(row, payments) && <NotifyButton row contact={whoIs(row)} payment={row} message={() => paymentMessage(row, whoIs(row), lists)} notify={notify} />}
-            <ReverseButton payment={row} onSaved={saved} />
+            <PaymentButtons payment={row} onSaved={saved} />
           </>
         )}
       />

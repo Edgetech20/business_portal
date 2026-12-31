@@ -16,7 +16,7 @@ import { shortDate, TwoLines } from "../../transport/ledger/ledger-page";
 import type { TradeContact } from "../lists";
 import { Missing } from "../missing";
 import { settle, statement } from "../payments/payment";
-import { PaymentForm, PaymentName, ReverseButton } from "../payments/payment-form";
+import { PaymentButtons, PaymentForm, PaymentName } from "../payments/payment-form";
 import { useTrading } from "../store";
 import { balanceMessage } from "../whatsapp/messages";
 import { NotifyButton } from "../whatsapp/notify";
@@ -70,7 +70,7 @@ function DeleteContact({ contact, onDone, onClose }: { contact: TradeContact; on
   return (
     <ConfirmDialog
       title={reason ? `Cannot delete this ${contact.kind}` : `Delete this ${contact.kind}?`}
-      message={reason || `${contact.name} will be removed for good. This cannot be undone.`}
+      message={reason || `${contact.name}${contact.opening ? ` and the opening balance of ${rupees(contact.opening)}` : ""} will be removed for good. This cannot be undone.`}
       confirm={!reason ? erase : contact.active ? inactive : undefined}
       onClose={onClose}
     />
@@ -196,7 +196,7 @@ export function ContactPage({ side, id }: { side: Side; id: number }) {
         exportName={`ledger-${contact.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
         onAdd={() => setOpen("pay")}
         addLabel="Record payment"
-        action={({ payment }) => payment && <ReverseButton payment={payment} onSaved={notify} />}
+        action={({ payment }) => payment && <PaymentButtons payment={payment} onSaved={notify} />}
       />
       {open === "edit" && <ContactForm side={side} contact={contact} onSaved={notify} onClose={close} />}
       {open === "pay" && <PaymentForm contact={contact} onSaved={notify} onClose={close} />}

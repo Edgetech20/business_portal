@@ -1,6 +1,5 @@
 import { today } from "../../../modules/transport/ledger/ledger.ts";
-import { billRef, numberOf, readBill, seriesOf, totals } from "../../../modules/trading/bills/bill.ts";
-import { soldFrom } from "../../../modules/trading/bills/lots.ts";
+import { billRef, numberOf, readBill, seriesOf, totals, whyKeepBill } from "../../../modules/trading/bills/bill.ts";
 import { readTradeContact, whyKeepContact } from "../../../modules/trading/contacts/contact.ts";
 import type { Kind, Lists } from "../../../modules/trading/lists.ts";
 import { canReverse, readTradePayment, receiptRef } from "../../../modules/trading/payments/payment.ts";
@@ -103,9 +102,15 @@ export const trading: Routes<Lists> = {
   "POST /bills/:id/cancel": async ({ ids: [id], db, lists }) => {
     const bill = find(lists.bills, id);
     if (bill.cancelled) throw new Refused(409, `${billRef(bill)} is already cancelled.`);
-    const sales = [...new Set(soldFrom(id, lists.bills).map(({ sale }) => billRef(sale)))];
-    if (sales.length) throw new Refused(409, `Bags from ${billRef(bill)} are sold in ${sales.slice(0, 3).join(", ")}${sales.length > 3 ? ` and ${sales.length - 3} more` : ""}. Change or cancel those sales first.`);
+    const reason = whyKeepBill(bill, lists.bills);
+    if (reason) throw new Refused(409, reason);
     return db.tradeBill.update({ where: { id }, data: { cancelled: true }, select });
+  },
+  // Balances are worked out from what is left, so nothing else has to change
+  "DELETE /bills/:id": async ({ ids: [id], db, lists }) => {
+    const reason = whyKeepBill(find(lists.bills, id), lists.bills);
+    if (reason) throw new Refused(409, reason);
+    return db.tradeBill.delete({ where: { id }, select });
   },
 
   "POST /payments": async ({ form, db, lists }) => {
@@ -120,6 +125,12 @@ export const trading: Routes<Lists> = {
     if (!canReverse(payment, payments)) throw new Refused(409, `${receiptRef(id)} is already reversed.`);
     const { contactId, amount, mode } = payment;
     return db.tradePayment.create({ data: { contactId, mode, amount: -amount, date: toDate(today()), reference: "", reversesId: id }, select });
+  },
+  // Its reversal goes with it. Deleting only the reversal makes the payment count again
+  "DELETE /payments/:id": async ({ ids: [id], db, lists: { payments } }) => {
+    find(payments, id);
+    await db.tradePayment.deleteMany({ where: { reversesId: id } });
+    return db.tradePayment.delete({ where: { id }, select });
   },
 
   "PUT /business": async ({ form, db }) => {

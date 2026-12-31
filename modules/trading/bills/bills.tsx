@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { Button, secondaryClass } from "@/components/ui/button";
@@ -18,11 +19,11 @@ import { CUSTOMER_TYPES } from "../contacts/contact";
 import type { Kind } from "../lists";
 import { Missing } from "../missing";
 import { billMoney, paymentsOn, receiptRef, settle, type BillMoney, type State } from "../payments/payment";
-import { PaymentForm, ReverseButton } from "../payments/payment-form";
+import { PaymentButtons, PaymentForm } from "../payments/payment-form";
 import { useTrading } from "../store";
 import { billMessage } from "../whatsapp/messages";
 import { NotifyButton } from "../whatsapp/notify";
-import { bagsOf, billRef, cycleOf, metricTons, totals, type Bill, type Item } from "./bill";
+import { bagsOf, billRef, cycleOf, metricTons, totals, whyKeepBill, type Bill, type Item } from "./bill";
 import { BillForm } from "./bill-form";
 import { BAGS, PROFIT, RECEIVED, SOLD_AT, soldTo } from "../ledger/ledger-page";
 import { Invoice, summaryOf, two } from "./invoice";
@@ -55,10 +56,32 @@ function CancelBill({ bill, onDone, onClose }: { bill: BillMoney; onDone: (messa
   );
 }
 
+/** Removes a bill for good. Payments are kept, as one can be for several bills. */
+function DeleteBill({ bill, onDone, onClose }: { bill: BillMoney; onDone: (message: string) => void; onClose: () => void }) {
+  const { send, bills } = useTrading();
+  const reason = whyKeepBill(bill, bills);
+  return (
+    <ConfirmDialog
+      title={reason ? `Cannot delete ${billRef(bill)} yet` : `Delete ${billRef(bill)}?`}
+      message={reason || `This ${bill.kind} of ${rupees(bill.total)} will be removed for good.${bill.paid ? ` The ${rupees(bill.paid)} paid on it moves to other bills, or becomes an advance. If that money was a mistake too, delete the payment as well.` : ""} This cannot be undone.`}
+      confirm={reason ? undefined : {
+        label: `Delete ${bill.kind}`,
+        danger: true,
+        run: async () => {
+          await send("DELETE", `/bills/${bill.id}`);
+          onDone(`${billRef(bill)} deleted`);
+        },
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
 export function BillList({ kind }: { kind: Kind }) {
   const { bills, contacts, payments } = useTrading();
   const [open, setOpen] = useState<"add" | BillMoney | null>(null);
   const [selling, setSelling] = useState<BillMoney | null>(null);
+  const [deleting, setDeleting] = useState<BillMoney | null>(null);
   const [added, setAdded] = useState<number>();
   const [toast, notify] = useToast();
   const words = WORDS[kind];
@@ -99,9 +122,11 @@ export function BillList({ kind }: { kind: Kind }) {
         onAdd={() => setOpen("add")}
         addLabel={`New ${kind}`}
         view={words.href}
+        onDelete={setDeleting}
         action={(row) => !row.cancelled && <>{left(row) > 0 && <button type="button" onClick={() => setSelling(row)} aria-label={`Sell ${billRef(row)}`} title="Sell" className="inline-flex size-9 items-center justify-center rounded-control text-ink-meta transition-colors hover:bg-band-blue hover:text-primary-deep"><Icon name="invoice" className="size-4" /></button>}<button type="button" onClick={() => setOpen(row)} aria-label={`Cancel ${billRef(row)}`} title={`Cancel ${kind}`} className="inline-flex size-9 items-center justify-center rounded-control text-ink-meta transition-colors hover:bg-danger-soft hover:text-danger"><Icon name="cancel" className="size-4" /></button></>}
       />
       {open === "add" && <BillForm kind={kind} onSaved={(message, id) => { setAdded(id); notify(message); }} onClose={() => setOpen(null)} />}
+      {deleting && <DeleteBill bill={deleting} onDone={notify} onClose={() => setDeleting(null)} />}
       {selling && <BillForm kind="sale" from={selling} onSaved={notify} onClose={() => setSelling(null)} />}
       {open && open !== "add" && <CancelBill bill={open} onDone={notify} onClose={() => setOpen(null)} />}
       {toast}
@@ -115,7 +140,8 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - D
 export function BillPage({ kind, id }: { kind: Kind; id: number }) {
   const lists = useTrading();
   const { bills, contacts, payments, business } = lists;
-  const [open, setOpen] = useState<"edit" | "cancel" | "pay" | "history" | "sell" | null>(null);
+  const router = useRouter();
+  const [open, setOpen] = useState<"edit" | "cancel" | "pay" | "history" | "sell" | "delete" | null>(null);
   const [toast, notify] = useToast();
   const words = WORDS[kind];
   const bill = billMoney(bills, contacts, payments, today()).find((one) => one.id === id && one.kind === kind);
@@ -151,6 +177,7 @@ export function BillPage({ kind, id }: { kind: Kind; id: number }) {
               <p className="text-cell text-ink-meta">{kind === "purchase" ? "Purchase bill" : bill.gst ? "Tax invoice" : "Invoice without GST"}, {shortDate(bill.date)}{cycleOf(bill) && `, cycle ${cycleOf(bill)}`}</p>
             </div>
             <div className="ml-auto flex flex-wrap gap-2.5">
+              <button type="button" onClick={() => setOpen("delete")} className={`${secondaryClass} text-danger!`}><Icon name="delete" className="size-4" />Delete</button>
               {!bill.cancelled && <button type="button" onClick={() => setOpen("cancel")} className={`${secondaryClass} text-danger!`}><Icon name="cancel" className="size-4" />Cancel {kind}</button>}
               <button type="button" onClick={() => window.print()} className={secondaryClass}><Icon name="print" className="size-4" />Print {kind === "sale" ? "invoice" : "bill"}</button>
               {!bill.cancelled && <NotifyButton contact={contact} bill={bill} message={() => billMessage(bill, contact, lists, today())} notify={notify} />}
@@ -268,6 +295,7 @@ export function BillPage({ kind, id }: { kind: Kind; id: number }) {
       <div className="hidden print:block"><Invoice bill={bill} contact={contact} business={business} money={bill} /></div>
       {open === "edit" && <BillForm kind={kind} bill={bill} onSaved={notify} onClose={close} />}
       {open === "sell" && <BillForm kind="sale" from={bill} onSaved={notify} onClose={close} />}
+      {open === "delete" && <DeleteBill bill={bill} onDone={() => router.push(words.href)} onClose={close} />}
       {open === "cancel" && <CancelBill bill={bill} onDone={notify} onClose={close} />}
       {open === "history" && (
         <Dialog title={`Payment history, ${billRef(bill)}`} size="wide" onClose={close}>
@@ -287,7 +315,7 @@ export function BillPage({ kind, id }: { kind: Kind; id: number }) {
                 ]}
                 name={({ id }) => receiptRef(id)}
                 emptyHint="Payments clear the oldest bills first."
-                action={({ payment }) => <ReverseButton payment={payment} onSaved={(message) => { notify(message); shut(); }} />}
+                action={({ payment }) => <PaymentButtons payment={payment} onSaved={(message) => { notify(message); shut(); }} />}
               />
             </div>
           )}

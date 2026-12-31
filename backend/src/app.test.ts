@@ -296,7 +296,20 @@ test("cement is bought and sold on credit, numbered, paid, cancelled and kept", 
   const [added] = await named();
   assert.deepEqual([after.find(({ id }) => id === sold.id)!.contactId, money.at(-1)!.contactId], [added.id, added.id]);
   assert.deepEqual((await send("POST", `${T}/sales`, walkIn)).bad, ["name"]);
-  assert.deepEqual([(await send("DELETE", `${T}/contacts/${supplier.id}`)).status, (await send("DELETE", `${T}/products/${product.id}`)).status, (await send("DELETE", `${T}/bills/${taxed.id}`)).status], [409, 409, 404]);
+  assert.deepEqual([(await send("DELETE", `${T}/contacts/${supplier.id}`)).status, (await send("DELETE", `${T}/products/${product.id}`)).status, (await send("DELETE", `${T}/bills/${taxed.id}`)).status], [409, 409, 200]);
+
+  // Deleting: the balance follows, and a purchase goes only after its sales
+  const remove = async (path: string) => (await send("DELETE", `${T}/${path}`)).status;
+  const paidNow = money.at(-1)!.id;
+  assert.deepEqual([(await state(sold.id))[2], await remove(`payments/${paidNow}`), (await state(sold.id))[2]], [3325, 200, 3425]);
+  const [again, twice] = [await send("POST", `${T}/payments`, { contactId: String(added.id), amount: "500", date: today(), mode: "UPI" }), await send("POST", `${T}/payments`, { contactId: String(added.id), amount: "700", date: today(), mode: "UPI" })];
+  const undo = await send("POST", `${T}/payments/${again.id}/reverse`);
+  await send("POST", `${T}/payments/${twice.id}/reverse`);
+  assert.deepEqual([(await state(sold.id))[2], await remove(`payments/${undo.id}`), (await state(sold.id))[2]], [3425, 200, 2925]); // the 500 counts again
+  assert.equal(await remove(`payments/${twice.id}`), 200); // with its reversal
+  assert.deepEqual((await read()).payments.filter(({ contactId }) => contactId === added.id).map(({ id }) => id), [again.id]);
+  assert.deepEqual([await remove(`contacts/${added.id}`), await remove(`bills/${sold.id}`), await remove(`payments/${again.id}`), await remove(`contacts/${added.id}`)], [409, 200, 200, 200]);
+  assert.deepEqual([await remove(`bills/${purchase.id}`), await remove(`bills/${second.id}`), await remove(`bills/${purchase.id}`), await remove(`bills/${purchase.id}`)], [409, 200, 200, 404]);
 
   assert.deepEqual([(await read()).business.gstOn, (await read()).business.showGstin], [true, false]);
   await send("PUT", `${T}/business`, { name: "Joy Guru Trader", gstin: "19AAAAA0000A1Z5", gstOn: "no", showGstin: "yes", terms: `<ol><li onclick="x()"><strong>Pay</strong> ${"soon ".repeat(200)}</li></ol><script>` });

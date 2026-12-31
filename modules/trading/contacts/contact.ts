@@ -18,7 +18,7 @@ export function readTradeContact(form: Form, contacts: TradeContact[], current?:
 }
 
 /** Why a customer or supplier cannot be deleted, or nothing if it can. */
-export function whyKeepContact({ id, name, opening }: TradeContact, { bills, payments }: Pick<Lists, "bills" | "payments">) {
-  if (bills.some(({ contactId }) => contactId === id) || payments.some(({ contactId }) => contactId === id)) return `${name} has bills or payments, so it cannot be deleted. You can mark it inactive instead.`;
-  return opening ? `${name} has an opening balance, so it cannot be deleted. You can mark it inactive instead.` : "";
+export function whyKeepContact({ id, name }: TradeContact, { bills, payments }: Pick<Lists, "bills" | "payments">) {
+  if (bills.some(({ contactId }) => contactId === id) || payments.some(({ contactId }) => contactId === id)) return `${name} has bills or payments, so it cannot be deleted. Delete those first, or mark it inactive instead.`;
+  return "";
 }
