@@ -15,8 +15,8 @@ import { CUSTOMER_TYPES } from "../contacts/contact";
 import type { Kind } from "../lists";
 import { settle } from "../payments/payment";
 import { useTrading } from "../store";
-import { billRef, cycleOf, MAX_ITEMS, readBill, type Bill } from "./bill";
-import { Invoice, two } from "./invoice";
+import { two, billRef, cycleOf, MAX_ITEMS, readBill, type Bill } from "./bill";
+import { Invoice } from "./invoice";
 import { lotsOf } from "./lots";
 
 type Line = { key: number; productId: string; bags: string; rate: string; purchaseId: string };

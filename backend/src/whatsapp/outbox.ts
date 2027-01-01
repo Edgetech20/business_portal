@@ -4,6 +4,7 @@ import { readTemplate, REMINDER, type Letter, type Outgoing, type Rules, type Se
 import type { Prisma, PrismaClient } from "../../generated/client.ts";
 import { find, hasErrors, Refused, type Call as AnyCall, type Reply, type Routes } from "../http.ts";
 import { note, reason } from "../logs.ts";
+import type { Attachment } from "./whatsapp.ts";
 import type { Office } from "./whatsapp-login.ts";
 
 type Db = Prisma.TransactionClient;
@@ -60,14 +61,16 @@ type Options<Lists> = {
   business: Office;
   /** The business's name in the system log. */
   area: string;
-  deliver: (prisma: PrismaClient, phone: string, name: string, text: string) => Promise<void>;
+  deliver: (prisma: PrismaClient, phone: string, name: string, text: string, file?: Attachment) => Promise<void>;
+  /** What goes with a message, made when it is sent so it is up to date. */
+  attach?: (prisma: PrismaClient, message: Pick<Letter, "contactId" | "billId" | "phone" | "about">) => Promise<Attachment | undefined>;
   readLists: (db: Db) => Promise<Lists>;
   outgoing: (before: Lists, after: Lists, now: string) => Outgoing[];
   reminders: (lists: Lists, now: string, time: string) => Letter[];
 };
 
 /** One business's messages: puts them in line, and sends what is waiting one at a time. */
-export function createOutbox<Lists extends WithTemplates>(prisma: PrismaClient, { business, area, deliver, readLists, outgoing, reminders }: Options<Lists>) {
+export function createOutbox<Lists extends WithTemplates>(prisma: PrismaClient, { business, area, deliver, attach, readLists, outgoing, reminders }: Options<Lists>) {
   let working = false;
   async function flush() {
     if (working) return;
@@ -81,9 +84,10 @@ export function createOutbox<Lists extends WithTemplates>(prisma: PrismaClient, 
         if (!(await mark("Waiting", "Sending")).count) continue; // taken by another copy of the program
         const entry = { area, record: `${name}, ${next.about}`, details: [["Number", "", phone], ["Message", "", text]] as [string, string, string][] };
         try {
-          await deliver(prisma, phone, name, text);
+          const file = await attach?.(prisma, next);
+          await deliver(prisma, phone, name, text, file);
           await mark("Sending", "Sent");
-          await note(prisma, { ...entry, kind: "whatsapp", title: "WhatsApp message sent" });
+          await note(prisma, { ...entry, kind: "whatsapp", title: "WhatsApp message sent", details: [...entry.details, ...(file ? [["Attached", "", file.name] as [string, string, string]] : [])] });
         } catch (error) {
           await mark("Sending", "Failed", reason(error));
           await note(prisma, { ...entry, kind: "error", title: "WhatsApp message not sent", details: [["Problem", "", reason(error)], ...entry.details] });

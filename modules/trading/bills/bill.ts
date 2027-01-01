@@ -69,6 +69,18 @@ export function totals({ items, freight, gst, igst }: Pick<Bill, "items" | "frei
   const total = Math.round((taxable + tax) / 100);
   return { lines: lines.map((line) => line / 100), taxable: taxable / 100, taxes, tax: tax / 100, roundOff: Math.round(total * 100 - taxable - tax) / 100, total };
 }
+export const two = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** The lines between the products and the total: freight, tax and rounding. */
+export function summaryOf(bill: Pick<Bill, "items" | "freight" | "gst" | "igst">) {
+  const { taxable, taxes, roundOff } = totals(bill);
+  const summary: [string, string][] = [
+    ...(bill.freight ? [["Freight and loading", two.format(bill.freight)] as [string, string]] : []),
+    ...(bill.gst ? [["Taxable value", two.format(taxable)] as [string, string]] : []),
+    ...taxes.flatMap(({ rate, tax }): [string, string][] => (bill.igst ? [[`IGST ${rate}%`, two.format(tax)]] : [[`CGST ${rate / 2}%`, two.format(tax / 2)], [`SGST ${rate / 2}%`, two.format(tax / 2)]])),
+    ...(roundOff ? [["Round off", two.format(roundOff)] as [string, string]] : []),
+  ];
+  return summary;
+}
 export const totalOf = (bill: Bill) => totals(bill).total;
 export const bagsOf = ({ items }: Pick<Bill, "items">) => items.reduce((sum, { bags }) => sum + bags, 0);
 /** Cement comes in 50 kg bags, so 20 bags are a tonne. */

@@ -10,7 +10,7 @@ import { whatsapp } from "../website/enquiry";
 import { MAX_MESSAGE, type WhatsappStatus } from "./status";
 
 /** A message that can be sent. `templateId` is 0 for one of the portal's own suggestions. */
-type Choice = { templateId: number; title: string; name: string; phone: string; text: string };
+type Choice = { templateId: number; title: string; name: string; phone: string; text: string; /** What goes with it from the office number. */ attached?: string };
 type Props = {
   /** The business's part of the backend, such as /api/transport. */
   api: string;
@@ -61,6 +61,7 @@ export function SendButton({ api, label, choices, send, notify, row }: Props) {
               <div className="space-y-4 sm:col-span-2">
                 {open.choices.length > 1 && <SelectField name="choice" label="Message" options={open.choices.map(({ title, name }, i) => [String(i), `${title}, to ${name}`])} onChange={(value) => { field("message").onChange(); setChosen(Number(value)); }} />}
                 <p className="text-body text-ink">To <strong className="font-semibold">{letter.name}</strong>, {formatPhone(letter.phone)}</p>
+                {!open.own && letter.attached && <p className="text-cell text-ink-meta">Attached: {letter.attached}</p>}
                 <TextArea key={chosen} {...field("message")} label="Text" defaultValue={letter.text} rows={11} maxLength={MAX_MESSAGE} />
               </div>
             )}

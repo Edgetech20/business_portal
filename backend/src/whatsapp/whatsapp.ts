@@ -9,6 +9,8 @@ import { readLogin, type Office } from "./whatsapp-login.ts";
 // A trial of Baileys, which is not WhatsApp's own. WhatsApp can block the number, so link a spare one.
 
 const OFF: WhatsappStatus = { state: "off", qr: "", phone: "", problem: "" };
+/** A PDF that goes with a message. */
+export type Attachment = { name: string; data: Buffer };
 /** Changed only by the tests. */
 export const tools = {
   // Loaded when first needed, as most requests never use it
@@ -151,7 +153,7 @@ export function office(business: Office, area: string) {
     await closing;
   }
 
-  async function deliver(phone: string, name: string, text: string) {
+  async function deliver(phone: string, name: string, text: string, file?: Attachment) {
     const mine = await open();
     if (!mine) throw new Refused(409, status.problem || (linked() ? "WhatsApp is still connecting. Try again in a minute." : "WhatsApp is not connected. The owner can connect it on the WhatsApp page."));
     const { generateMessageIDV2 } = await tools.load();
@@ -165,7 +167,7 @@ export function office(business: Office, area: string) {
         listen = ({ attrs }) => attrs.id === id && done(attrs.error ?? "");
         mine.ws.on("CB:ack,class:message", listen);
       });
-      const message = await mine.sendMessage(found.jid, { text }, { messageId: id });
+      const message = await mine.sendMessage(found.jid, file ? { document: file.data, mimetype: "application/pdf", fileName: file.name, caption: text } : { text }, { messageId: id });
       sent.set(id, message?.message);
       if (sent.size > 100) sent.delete(sent.keys().next().value!);
       const problem = await Promise.race([answer, wait(tools.confirm, undefined, { ref: false })]);
@@ -203,9 +205,9 @@ export function office(business: Office, area: string) {
 
   return {
     /** Sends one message and waits until WhatsApp has taken it. */
-    async send(prisma: PrismaClient, phone: string, name: string, text: string) {
+    async send(prisma: PrismaClient, phone: string, name: string, text: string, file?: Attachment) {
       await prepare(prisma);
-      await inTurn(() => deliver(phone, name, text));
+      await inTurn(() => deliver(phone, name, text, file));
     },
     /** The connection. Kept out of the database's queue, since WhatsApp can be slow. */
     async connection(route: string, prisma: PrismaClient, owner: boolean): Promise<WhatsappStatus> {

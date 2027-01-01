@@ -13,7 +13,7 @@ let running = 0;
 let most = 0;
 let next: "scan" | "open" | "pair" | number = "scan";
 let answer: string | null = "";
-const sent: { text: string; at: number }[] = [];
+const sent: { text?: string; at: number; caption?: string; fileName?: string }[] = [];
 class Socket {
   ev = new EventEmitter();
   ws = new EventEmitter();
@@ -34,10 +34,10 @@ class Socket {
   async end() { await wait(20); running--; }
   async logout() { next = "scan"; }
   async onWhatsApp(phone: string) { return phone.endsWith("0") ? [{ jid: `${phone}@s.whatsapp.net`, exists: true }] : []; }
-  async sendMessage(_: string, { text }: { text: string }, { messageId: id }: { messageId: string }) {
-    sent.push({ text, at: Date.now() });
+  async sendMessage(_: string, content: { text?: string; caption?: string; fileName?: string }, { messageId: id }: { messageId: string }) {
+    sent.push({ ...content, at: Date.now() });
     if (answer !== null) setTimeout(() => this.ws.emit("CB:ack,class:message", { attrs: { id, ...(answer && { error: answer }) } }), 20);
-    return { message: { conversation: text } };
+    return { message: { conversation: content.text } };
   }
 }
 let made = 0;
@@ -100,6 +100,8 @@ test("one linked number sends for everyone, and connects only to send", async ()
 
   await until("idle");
   await send("after closing");
+  await trader.send(prisma, phone, "A", "with a file", { name: "Invoice 1.pdf", data: Buffer.from("%PDF") });
+  assert.deepEqual([sent.at(-1)!.text, sent.at(-1)!.caption, sent.at(-1)!.fileName], [undefined, "with a file", "Invoice 1.pdf"]);
   assert.equal(most, 1);
   await until("idle");
   assert.equal((await call("POST /disconnect")).state, "off");

@@ -10,7 +10,7 @@ import { today } from "../../transport/ledger/ledger";
 import { shortDate, TwoLines } from "../../transport/ledger/ledger-page";
 import { bagsOf, billRef, cycleOf, type Bill } from "../bills/bill";
 import { BillBadge } from "../bills/bills";
-import { two } from "../bills/invoice";
+import { two } from "../bills/bill";
 import { dealsOf, saleLines, type Deal } from "../bills/lots";
 import { billMoney, receiptRef, type BillMoney } from "../payments/payment";
 import { useTrading } from "../store";

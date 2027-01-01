@@ -57,6 +57,10 @@ export function paymentsOn(bill: Bill, contact: Pick<TradeContact, "id" | "openi
   });
 }
 
+/** The bills one payment went towards, oldest first. None when it cleared only the opening balance or is an advance. */
+export const billsPaidBy = (payment: Payment, contact: Pick<TradeContact, "id" | "opening">, bills: Bill[], payments: Payment[]) =>
+  settle(contact, bills, []).bills.map(({ bill }) => bill).filter((bill) => paymentsOn(bill, contact, bills, payments).some(({ id }) => id === payment.id));
+
 export type Entry = { id: number; date: string; title: string; detail: string; billed: number; paid: number; balance: number; bill?: Bill; payment?: Payment };
 /** Every entry for one customer or supplier, oldest first, with the balance after each. */
 export function statement(contact: Pick<TradeContact, "id" | "opening">, bills: Bill[], payments: Payment[]): Entry[] {

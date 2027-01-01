@@ -18,6 +18,7 @@ import { FROM_WEBSITE, requests } from "./transport/requests.ts";
 import { findRoute } from "./transport/roads.ts";
 import { readTrading } from "./trading/lists.ts";
 import { trading } from "./trading/trading.ts";
+import { invoiceFor } from "./trading/invoice-pdf.ts";
 import { createOutbox } from "./whatsapp/outbox.ts";
 import * as transportMessages from "../../modules/transport/whatsapp/message.ts";
 import * as tradingMessages from "../../modules/trading/whatsapp/message.ts";
@@ -97,7 +98,7 @@ class Logged extends Error {
 export function createApp(prisma: PrismaClient) {
   const outboxes = {
     transport: createOutbox<Lists>(prisma, { business: "transport", area: AREAS.transport, deliver: OFFICES.transport.send, readLists, ...transportMessages }),
-    trading: createOutbox<TradeLists>(prisma, { business: "trading", area: AREAS.trading, deliver: OFFICES.trading.send, readLists: readTrading, ...tradingMessages }),
+    trading: createOutbox<TradeLists>(prisma, { business: "trading", area: AREAS.trading, deliver: OFFICES.trading.send, attach: invoiceFor, readLists: readTrading, ...tradingMessages }),
   };
   const isBusiness = (name: string): name is keyof typeof outboxes => Object.hasOwn(outboxes, name);
   // ponytail: starts with the first request to the portal after a restart. Reminders allow a few days for that.

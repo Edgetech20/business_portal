@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 // "/" is the public website and "/portal" the portal, in one app
 const config: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ["@prisma/adapter-mariadb", "mariadb", "baileys"],
+  serverExternalPackages: ["@prisma/adapter-mariadb", "mariadb", "baileys", "pdfkit"],
 };
 
 export default config;

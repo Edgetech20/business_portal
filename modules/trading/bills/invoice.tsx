@@ -3,22 +3,9 @@ import { formatDate, rupees } from "@/lib/format";
 import { formatPhone } from "../../transport/contact";
 import { formatVehicle } from "../../transport/transporters/transporter";
 import type { Business, TradeContact } from "../lists";
-import { billRef, inWords, totals, type Bill } from "./bill";
+import { billRef, inWords, summaryOf, totals, two, type Bill } from "./bill";
 
-export const two = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const day = (date: string) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? formatDate(date, { day: "2-digit", month: "short", year: "numeric" }) : "–");
-
-/** The lines between the products and the total: freight, tax and rounding. */
-export function summaryOf(bill: Pick<Bill, "items" | "freight" | "gst" | "igst">) {
-  const { taxable, taxes, roundOff } = totals(bill);
-  const summary: [string, string][] = [
-    ...(bill.freight ? [["Freight and loading", two.format(bill.freight)] as [string, string]] : []),
-    ...(bill.gst ? [["Taxable value", two.format(taxable)] as [string, string]] : []),
-    ...taxes.flatMap(({ rate, tax }): [string, string][] => (bill.igst ? [[`IGST ${rate}%`, two.format(tax)]] : [[`CGST ${rate / 2}%`, two.format(tax / 2)], [`SGST ${rate / 2}%`, two.format(tax / 2)]])),
-    ...(roundOff ? [["Round off", two.format(roundOff)] as [string, string]] : []),
-  ];
-  return summary;
-}
 
 /** The bill as it is printed. Also the preview beside the form, where much of it can still be empty. */
 export function Invoice({ bill, contact, business, money }: { bill: Omit<Bill, "id"> & { id?: number }; contact?: TradeContact; business: Business; money?: { paid: number; pending: number } }) {

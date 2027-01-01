@@ -23,10 +23,10 @@ import { PaymentButtons, PaymentForm } from "../payments/payment-form";
 import { useTrading } from "../store";
 import { billMessage } from "../whatsapp/messages";
 import { NotifyButton } from "../whatsapp/notify";
-import { bagsOf, billRef, cycleOf, metricTons, totals, whyKeepBill, type Bill, type Item } from "./bill";
+import { summaryOf, two, bagsOf, billRef, cycleOf, metricTons, totals, whyKeepBill, type Bill, type Item } from "./bill";
 import { BillForm } from "./bill-form";
 import { BAGS, PROFIT, RECEIVED, SOLD_AT, soldTo } from "../ledger/ledger-page";
-import { Invoice, summaryOf, two } from "./invoice";
+import { Invoice } from "./invoice";
 import { dealsOf, lotsOf, type Deal } from "./lots";
 
 const STATES: Record<State, "ok" | "info" | "wait" | "danger" | "neutral"> = { Paid: "ok", "Part paid": "info", Pending: "wait", Overdue: "danger", Cancelled: "neutral" };
